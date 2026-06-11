@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PORT CALL・港口大連線|PCS 港口社群系統 3D 模擬</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#06101b; --panel:rgba(8,18,30,.86); --panel2:rgba(10,22,36,.92);
+  --line:rgba(125,195,238,.22); --line2:rgba(125,195,238,.45);
+  --txt:#dcebf5; --dim:#8fb0c4; --cyan:#35d6ff; --gold:#ffc14d;
+  --sea:#2e86ff; --port:#ff4d4d; --gov:#2fd573; --land:#ff9f2e;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --tc:'Noto Sans TC','Microsoft JhengHei','PingFang TC',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--ink);font-family:var(--tc);color:var(--txt);
+  -webkit-user-select:none;user-select:none}
+#gl{position:fixed;inset:0}
+#gl canvas{display:block}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+
+/* ---------- 3D 浮動標籤 ---------- */
+.lbl{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;transform:translate(-50%,-120%);
+  transition:opacity .25s;font-family:var(--tc)}
+.lbl.hide{opacity:0;visibility:hidden}
+.lbl.zone{color:#eaf6ff;font-size:12px;font-weight:700;letter-spacing:.32em;text-shadow:0 1px 4px rgba(0,10,20,.9),0 0 14px rgba(53,214,255,.25);
+  padding-bottom:7px;border-bottom:1px solid rgba(220,240,255,.55)}
+.lbl.zone .zs{display:block;font-size:9px;letter-spacing:.18em;color:#a9cfe2;font-weight:500;font-family:var(--mono)}
+.lbl.node{pointer-events:auto;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--cyan);
+  border-radius:3px;padding:3px 8px 3px 7px;font-size:11px;font-weight:700;letter-spacing:.06em;color:#e8f4fb;
+  box-shadow:0 2px 10px rgba(0,8,16,.5)}
+.lbl.node:hover{border-color:var(--line2);background:var(--panel2)}
+.lbl.node .nf{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;vertical-align:1px}
+.lbl.f-sea .nf{background:var(--sea)} .lbl.f-sea{border-left-color:var(--sea)}
+.lbl.f-port .nf{background:var(--port)} .lbl.f-port{border-left-color:var(--port)}
+.lbl.f-gov .nf{background:var(--gov)} .lbl.f-gov{border-left-color:var(--gov)}
+.lbl.f-land .nf{background:var(--land)} .lbl.f-land{border-left-color:var(--land)}
+.lbl.f-hub .nf{background:var(--cyan)} .lbl.f-hub{border-left-color:var(--cyan)}
+.lbl.person{pointer-events:auto;cursor:pointer;text-align:center;background:rgba(6,14,24,.9);border:1px solid var(--line);
+  border-radius:4px;padding:3px 8px;font-size:10.5px;line-height:1.35;box-shadow:0 2px 8px rgba(0,8,16,.5)}
+.lbl.person b{display:block;font-size:11.5px;letter-spacing:.1em}
+.lbl.person i{font-style:normal;color:var(--dim);font-size:9.5px;letter-spacing:.12em}
+.lbl.ais{pointer-events:auto;cursor:pointer;font-family:var(--mono);background:rgba(5,13,22,.92);border:1px solid rgba(120,200,255,.4);
+  border-radius:4px;padding:5px 8px;font-size:10px;line-height:1.5;min-width:148px;box-shadow:0 3px 14px rgba(0,10,20,.55)}
+.lbl.ais .an{font-size:11.5px;font-weight:800;color:#fff;letter-spacing:.04em}
+.lbl.ais .ar{display:flex;justify-content:space-between;gap:10px;color:#b9d6e8}
+.lbl.ais .ar b{color:#eaf6ff;font-weight:600}
+.lbl.ais .st{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:2px;font-weight:800;font-size:9.5px;
+  letter-spacing:.12em;background:#1d5e8a;color:#dff3ff}
+.lbl.ais.mini{min-width:0;padding:3px 6px;font-size:9px}
+.lbl.pk{pointer-events:auto;cursor:pointer;font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.08em;
+  color:#bff2ff;background:rgba(8,30,44,.85);border:1px solid rgba(53,214,255,.6);border-radius:10px;padding:2px 8px;
+  text-shadow:0 0 8px rgba(53,214,255,.8)}
+.lbl.pk.paper{color:#ffe9c4;border-color:rgba(255,193,77,.6);background:rgba(40,28,8,.85);text-shadow:0 0 8px rgba(255,193,77,.7)}
+
+/* ---------- 面板共通 ---------- */
+.panel{position:fixed;z-index:10;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(0,6,14,.55)}
+.ptitle{font-size:10px;font-weight:800;letter-spacing:.34em;color:var(--dim);padding:9px 12px 7px;
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px}
+.ptitle::before{content:'';width:6px;height:6px;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.btn{font-family:var(--tc);font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--txt);cursor:pointer;
+  background:rgba(20,40,58,.65);border:1px solid var(--line);border-radius:5px;padding:6px 10px;transition:all .15s}
+.btn:hover{border-color:var(--line2);background:rgba(30,58,82,.8)}
+.btn.on{background:rgba(53,214,255,.16);border-color:var(--cyan);color:#bff0ff;box-shadow:0 0 12px rgba(53,214,255,.25) inset}
+.btn.warn.on{background:rgba(255,77,77,.16);border-color:var(--port);color:#ffd2d2;box-shadow:0 0 12px rgba(255,77,77,.25) inset}
+.btn:disabled{opacity:.4;cursor:default}
+
+/* ---------- 頂部轉播列 ---------- */
+#topbar{top:0;left:0;right:0;border-radius:0;border-left:0;border-right:0;border-top:0;
+  display:flex;align-items:stretch;height:54px;background:linear-gradient(180deg,rgba(7,16,27,.95),rgba(7,16,27,.82))}
+#brand{display:flex;align-items:center;gap:10px;padding:0 16px;border-right:1px solid var(--line)}
+#liveDot{width:9px;height:9px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 10px #ff3b3b;animation:blink 1.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+#brand .t1{font-size:15px;font-weight:900;letter-spacing:.22em;color:#fff}
+#brand .t1 em{font-style:normal;color:var(--gold)}
+#brand .t2{font-size:9px;letter-spacing:.3em;color:var(--dim);font-family:var(--mono)}
+#clockWrap{display:flex;align-items:center;gap:14px;padding:0 16px;border-right:1px solid var(--line);font-family:var(--mono)}
+#clockT{font-size:21px;font-weight:800;color:var(--cyan);letter-spacing:.04em;min-width:118px;text-shadow:0 0 14px rgba(53,214,255,.4)}
+#clockAbs{font-size:11px;color:var(--dim);line-height:1.45}
+#phaseChip{display:flex;align-items:center;padding:0 16px;border-right:1px solid var(--line);font-size:12.5px;font-weight:800;letter-spacing:.18em;color:var(--gold)}
+#weatherChip{display:flex;align-items:center;gap:7px;padding:0 16px;border-right:1px solid var(--line);font-size:12px;font-weight:700;color:#cde8f5}
+#topSpacer{flex:1}
+#modeSwitch{display:flex;align-items:center;gap:8px;padding:0 14px;border-left:1px solid var(--line)}
+#modeSwitch .ms{font-size:10px;letter-spacing:.2em;color:var(--dim);font-weight:800}
+#modeSwitch .mbtn{padding:7px 14px;font-size:12px}
+#modeSwitch .mbtn.trad.on{background:rgba(255,159,46,.15);border-color:var(--land);color:#ffe2bd;box-shadow:none}
+#topbtns{display:flex;align-items:center;gap:8px;padding:0 14px;border-left:1px solid var(--line)}
+
+/* ---------- 左欄:陣營/抉擇/訊息流 ---------- */
+#left{top:64px;left:10px;width:236px;max-height:calc(100% - 220px);display:flex;flex-direction:column;overflow:hidden}
+#factions{padding:8px 10px;display:flex;flex-direction:column;gap:7px;overflow-y:auto}
+.fcard{border:1px solid var(--line);border-radius:6px;padding:7px 9px;background:rgba(12,24,38,.5)}
+.fcard .fh{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.fcard canvas{width:34px;height:22px;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.fcard .fn{font-size:12px;font-weight:900;letter-spacing:.1em}
+.fcard .fe{margin-left:auto;font-size:9px;font-family:var(--mono);color:var(--dim);letter-spacing:.1em}
+.fcard .fm{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:9.5px;padding:2px 7px;border-radius:9px;border:1px solid var(--line);color:#cfe6f2;cursor:pointer;letter-spacing:.04em}
+.chip:hover{border-color:var(--line2);background:rgba(53,214,255,.08)}
+.f-sea .fn{color:#8db9ff}.f-port .fn{color:#ff9d9d}.f-gov .fn{color:#8ce8b4}.f-land .fn{color:#ffc98a}
+#docNext{border-top:1px solid var(--line);padding:9px 11px}
+#docNext .dn{font-size:10px;letter-spacing:.26em;color:var(--gold);font-weight:800;margin-bottom:6px}
+#docNext .dname{font-size:12.5px;font-weight:800;margin-bottom:3px}
+#docNext .dt{font-size:10px;color:var(--dim);font-family:var(--mono);margin-bottom:7px}
+#docNext .drow{display:flex;gap:6px}
+#docNext .drow .btn{flex:1;text-align:center;padding:5px 4px;font-size:10.5px}
+#msgLogWrap{border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:90px;flex:1;overflow:hidden}
+#msgLog{overflow-y:auto;padding:6px 8px;display:flex;flex-direction:column;gap:4px}
+.mrow{display:flex;align-items:center;gap:7px;font-size:10.5px;padding:4px 7px;border:1px solid transparent;border-radius:4px;cursor:pointer;background:rgba(12,26,40,.45)}
+.mrow:hover{border-color:var(--line)}
+.mrow .mt{font-family:var(--mono);color:var(--dim);font-size:9px;min-width:44px}
+.mrow .mn{font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mm{font-size:8.5px;font-family:var(--mono);padding:1px 5px;border-radius:8px;letter-spacing:.06em}
+.mrow .mm.pcs{color:#9fefff;border:1px solid rgba(53,214,255,.5)}
+.mrow .mm.trad{color:#ffd9a8;border:1px solid rgba(255,159,46,.5)}
+
+/* ---------- 右欄:KPI 戰力面板 ---------- */
+#right{top:64px;right:10px;width:252px}
+#kpi{padding:9px 11px;display:flex;flex-direction:column;gap:9px}
+.krow .kh{display:flex;align-items:baseline;justify-content:space-between}
+.krow .kn{font-size:11px;font-weight:800;letter-spacing:.1em;color:#cfe6f2}
+.krow .kv{font-family:var(--mono);font-size:16px;font-weight:800;color:#fff}
+.krow .kv small{font-size:9px;color:var(--dim);font-weight:400;margin-left:2px}
+.krow .bars{margin-top:4px;display:flex;flex-direction:column;gap:3px}
+.brow{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:8.5px;color:var(--dim)}
+.brow .bl{width:26px;letter-spacing:.06em}
+.brow .btrack{flex:1;height:5px;border-radius:3px;background:rgba(120,180,220,.12);overflow:hidden}
+.brow .bfill{height:100%;border-radius:3px;transition:width .5s}
+.brow.t .bfill{background:linear-gradient(90deg,#a85b1e,var(--land))}
+.brow.p .bfill{background:linear-gradient(90deg,#1b7e9e,var(--cyan))}
+.brow .bv{width:48px;text-align:right;color:#cfe6f2}
+.kd{font-family:var(--mono);font-size:9px;color:#7ef0c2;letter-spacing:.04em}
+#statusIcons{border-top:1px solid var(--line);padding:8px 11px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sgrp{display:flex;align-items:center;gap:5px;font-size:9.5px;color:var(--dim);letter-spacing:.08em}
+.cdot{width:9px;height:9px;border-radius:50%;background:#3a4a56;border:1px solid rgba(255,255,255,.18)}
+.cdot.ok{background:#2fd573;box-shadow:0 0 7px #2fd573}
+.cdot.idle{background:#caa93a;box-shadow:0 0 6px #caa93a}
+.cdot.bad{background:#ff4d4d;box-shadow:0 0 7px #ff4d4d;animation:blink 1s infinite}
+
+/* ---------- 下方:字卡 / 時間軸 / 控制 ---------- */
+#ltWrap{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);z-index:9;pointer-events:none;width:min(640px,80vw)}
+#ltCard{display:none;background:linear-gradient(90deg,rgba(7,16,27,.94),rgba(7,16,27,.78));border:1px solid var(--line);
+  border-left:6px solid var(--gold);border-radius:6px;padding:10px 18px 12px;box-shadow:0 10px 36px rgba(0,8,16,.6);
+  animation:ltIn .5s cubic-bezier(.2,.9,.25,1)}
+@keyframes ltIn{from{transform:translateY(24px);opacity:0}to{transform:translateY(0);opacity:1}}
+#ltCard .lk{font-size:10px;font-weight:800;letter-spacing:.34em;color:var(--gold);font-family:var(--mono)}
+#ltCard .lt{font-size:21px;font-weight:900;letter-spacing:.1em;color:#fff;margin:2px 0 1px;text-shadow:0 2px 10px rgba(0,0,0,.5)}
+#ltCard .ls{font-size:12px;color:#bcd9ea;letter-spacing:.05em}
+#ltCard.vo{border-left-color:var(--cyan)}
+#ltCard.vo .lk{color:var(--cyan)}
+
+#bottom{left:50%;bottom:10px;transform:translateX(-50%);width:min(1060px,calc(100vw - 24px));padding:10px 14px 12px}
+#tlRow{position:relative;height:34px;margin-bottom:9px}
+#phaseStrip{position:absolute;inset:10px 0 10px 0;border-radius:7px;overflow:hidden;display:flex;border:1px solid var(--line)}
+.pseg{height:100%;position:relative}
+.pseg span{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:8.5px;font-weight:800;letter-spacing:.2em;color:rgba(235,248,255,.75);white-space:nowrap}
+#tlProgress{position:absolute;left:0;top:10px;bottom:10px;background:linear-gradient(90deg,rgba(53,214,255,.0),rgba(53,214,255,.28));border-right:2px solid var(--cyan);pointer-events:none;border-radius:7px 0 0 7px}
+.evd{position:absolute;top:50%;width:8px;height:8px;transform:translate(-50%,-50%) rotate(45deg);background:#0a1622;border:1.5px solid var(--gold);cursor:pointer;z-index:3}
+.evd:hover{background:var(--gold)}
+.evd.done{background:var(--gold);box-shadow:0 0 7px rgba(255,193,77,.7)}
+#scrub{position:absolute;inset:0;width:100%;height:100%;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer;z-index:4}
+#scrub::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:30px;border-radius:4px;background:rgba(53,214,255,.18);border:1.5px solid var(--cyan);box-shadow:0 0 10px rgba(53,214,255,.5)}
+#scrub::-moz-range-thumb{width:14px;height:30px;border-radius:4px;background:rgba(53,214,255,.18);border:1.5px solid var(--cyan)}
+#ctrlRow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#ctrlRow .sep{width:1px;height:22px;background:var(--line);margin:0 3px}
+#btnPlay{width:44px;font-size:14px;text-align:center}
+.glabel{font-size:9px;letter-spacing:.22em;color:var(--dim);font-weight:800;margin-right:1px}
+select{font-family:var(--mono);font-size:11px;color:var(--txt);background:rgba(20,40,58,.65);border:1px solid var(--line);border-radius:5px;padding:5px 6px;cursor:pointer}
+
+/* ---------- 彈窗 ---------- */
+#popupWrap{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(3,8,14,.45)}
+#popup{width:min(430px,92vw);max-height:80vh;overflow-y:auto;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;box-shadow:0 20px 60px rgba(0,6,14,.7)}
+#popup .ph{display:flex;align-items:center;gap:9px;padding:13px 16px;border-bottom:1px solid var(--line)}
+#popup .ph .pfb{width:10px;height:10px;border-radius:3px}
+#popup .ph .pt{font-size:15px;font-weight:900;letter-spacing:.08em}
+#popup .ph .px{margin-left:auto;cursor:pointer;font-size:16px;color:var(--dim);padding:2px 8px;border-radius:4px}
+#popup .ph .px:hover{color:#fff;background:rgba(255,255,255,.08)}
+#popup .pstd{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--cyan);padding:8px 16px 0}
+#popup .pflow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 16px 4px;font-size:11px}
+#popup .pflow .nchip{padding:2px 8px;border-radius:9px;border:1px solid var(--line);font-weight:700;font-size:10px}
+#popup .pflow .arr{color:var(--dim);font-family:var(--mono)}
+#popup table{width:calc(100% - 32px);margin:9px 16px 6px;border-collapse:collapse;font-size:11.5px}
+#popup td{padding:6px 8px;border-bottom:1px solid rgba(125,195,238,.12)}
+#popup td:first-child{color:var(--dim);width:34%;letter-spacing:.05em}
+#popup td:last-child{font-weight:600;color:#eaf6fb}
+#popup .pmode{display:flex;gap:8px;padding:8px 16px 16px;font-family:var(--mono);font-size:10px}
+#popup .pmode .pm{flex:1;border:1px solid var(--line);border-radius:6px;padding:7px 9px;text-align:center;color:var(--dim)}
+#popup .pmode .pm b{display:block;font-size:14px;margin-top:2px}
+#popup .pmode .pm.hot{border-color:var(--cyan);color:#bff0ff;background:rgba(53,214,255,.08)}
+#popup .pmode .pm.hot.t{border-color:var(--land);color:#ffe2bd;background:rgba(255,159,46,.08)}
+#popup .pbody{padding:4px 16px 16px;font-size:12px;line-height:1.8;color:#cfe4f0}
+
+/* ---------- 載入 / 提示 ---------- */
+#loading{position:fixed;inset:0;z-index:100;background:radial-gradient(1200px 700px at 50% 40%,#0c2236,#050b13);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .7s}
+#loading .l1{font-size:26px;font-weight:900;letter-spacing:.34em;color:#fff}
+#loading .l1 em{font-style:normal;color:var(--gold)}
+#loading .l2{font-size:11px;letter-spacing:.4em;color:var(--dim);font-family:var(--mono)}
+#lbar{width:240px;height:3px;background:rgba(120,180,220,.15);border-radius:2px;overflow:hidden}
+#lbar i{display:block;height:100%;width:30%;background:var(--cyan);border-radius:2px;animation:lslide 1.1s infinite}
+@keyframes lslide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+#lerr{display:none;max-width:520px;font-family:var(--mono);font-size:11px;color:#ff9d9d;white-space:pre-wrap;text-align:center}
+#hint{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:8;font-size:10.5px;letter-spacing:.14em;
+  color:rgba(190,220,238,.8);background:rgba(7,16,27,.6);border:1px solid var(--line);border-radius:14px;padding:5px 14px;
+  pointer-events:none;transition:opacity 1s}
+body.cinema #left,body.cinema #right{display:none}
+::-webkit-scrollbar{width:7px;height:7px}
+::-webkit-scrollbar-thumb{background:rgba(120,180,220,.25);border-radius:4px}
+@media (max-width:980px){
+  #left{width:200px}#right{width:210px}
+  #brand .t2,#clockAbs{display:none}
+  #phaseChip{padding:0 8px;font-size:11px}
+}
+@media (max-width:700px){
+  #left,#right{display:none}
+  #brand .t1{font-size:12px;letter-spacing:.12em}
+  #clockT{font-size:15px;min-width:84px}
+  #weatherChip{display:none}
+}
+</style>
+</head>
+<body>
+<div id="gl"></div>
+<div id="labels"></div>
+
+<div id="topbar" class="panel">
+  <div id="brand">
+    <div id="liveDot"></div>
+    <div>
+      <div class="t1">PORT CALL<em>・港口大連線</em></div>
+      <div class="t2">PCS PORT COMMUNITY SYSTEM — LIVE 3D SIMULATION</div>
+    </div>
+  </div>
+  <div id="clockWrap">
+    <div id="clockT">T−78:00</div>
+    <div id="clockAbs">D−4 02:00<br>模擬時刻 SIM</div>
+  </div>
+  <div id="phaseChip">預報申報</div>
+  <div id="weatherChip"><span id="wxIco">☀</span><span id="wxTxt">晴・微風</span></div>
+  <div id="topSpacer"></div>
+  <div id="modeSwitch">
+    <span class="ms">全域流程</span>
+    <button class="btn mbtn trad" id="mTrad">傳統</button>
+    <button class="btn mbtn on" id="mPcs">PCS</button>
+  </div>
+  <div id="topbtns">
+    <button class="btn" id="btnLines">⇄ 管線</button>
+    <button class="btn" id="btnCinema">⛶ 影院</button>
+  </div>
+</div>
+
+<div id="left" class="panel">
+  <div class="ptitle">四方陣營 FACTIONS</div>
+  <div id="factions"></div>
+  <div id="docNext">
+    <div class="dn">下一筆單證 NEXT DOC</div>
+    <div class="dname" id="dnName">—</div>
+    <div class="dt" id="dnTime">—</div>
+    <div class="drow">
+      <button class="btn" id="dbT">傳統流程</button>
+      <button class="btn" id="dbP">PCS 流程</button>
+    </div>
+  </div>
+  <div id="msgLogWrap">
+    <div class="ptitle">訊息流 MESSAGE LOG</div>
+    <div id="msgLog"></div>
+  </div>
+</div>
+
+<div id="right" class="panel">
+  <div class="ptitle">KPI 戰情面板 LIVE</div>
+  <div id="kpi"></div>
+  <div id="statusIcons"></div>
+</div>
+
+<div id="ltWrap"><div id="ltCard"><div class="lk" id="ltK"></div><div class="lt" id="ltT"></div><div class="ls" id="ltS"></div></div></div>
+
+<div id="bottom" class="panel">
+  <div id="tlRow">
+    <div id="phaseStrip"></div>
+    <div id="tlProgress"></div>
+    <div id="evds" style="position:absolute;inset:0;pointer-events:none;z-index:5"></div>
+    <input type="range" id="scrub" min="0" max="240" step="0.05" value="0">
+  </div>
+  <div id="ctrlRow">
+    <button class="btn" id="btnPlay">▶</button>
+    <select id="spdSel"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    <button class="btn" id="btnAuto">🎬 紀錄片模式</button>
+    <div class="sep"></div>
+    <span class="glabel">鏡位</span>
+    <select id="camSel">
+      <option value="free">自由視角</option>
+      <option value="aerialFar">全景遠眺</option>
+      <option value="aerial">港區俯瞰</option>
+      <option value="hub">PCS 樞紐</option>
+      <option value="tower">VTS 塔台</option>
+      <option value="anchor">外海錨地</option>
+      <option value="follow">跟船視角</option>
+      <option value="followLow">跟船・低角</option>
+      <option value="followClose">跟船・特寫</option>
+      <option value="aerialW">空拍・西側</option>
+      <option value="anchorHigh">錨地・高空</option>
+      <option value="berth">泊位特寫</option>
+      <option value="crane">橋式起重機</option>
+      <option value="opsOrbit">作業環繞</option>
+      <option value="yardHigh">櫃場俯瞰</option>
+      <option value="gate">閘口</option>
+    </select>
+    <div class="sep"></div>
+    <span class="glabel">天氣</span>
+    <button class="btn" id="wxClear">☀ 晴</button>
+    <button class="btn warn" id="wxTy">🌀 颱風</button>
+    <button class="btn warn" id="wxFog">🌫 濃霧</button>
+    <button class="btn warn" id="wxWind">💨 強風</button>
+    <div class="sep"></div>
+    <span class="glabel">事件</span>
+    <button class="btn warn" id="evInsp">🔍 抽驗</button>
+    <button class="btn warn" id="evFault">⚙ 故障</button>
+    <button class="btn warn" id="evCong">🚢 塞港</button>
+    <div class="sep"></div>
+    <button class="btn" id="btnReset">↺ 重播</button>
+  </div>
+</div>
+
+<div id="popupWrap"><div id="popup">
+  <div class="ph"><div class="pfb" id="pFb"></div><div class="pt" id="pTitle"></div><div class="px" id="pX">✕</div></div>
+  <div id="pBodyAll"></div>
+</div></div>
+
+<div id="hint">滑鼠拖曳旋轉・右鍵平移・滾輪縮放|點擊發光封包可展開單證內容</div>
+
+<div id="loading">
+  <div class="l1">PORT <em>CALL</em></div>
+  <div class="l2">PCS 港口社群系統・3D 場景建構中</div>
+  <div id="lbar"><i></i></div>
+  <div id="lerr"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script id="app">
+'use strict';
+/* ================= 工具 ================= */
+var $=function(id){return document.getElementById(id)};
+var TAU=Math.PI*2, D2R=Math.PI/180;
+function clamp(v,a,b){return v<a?a:(v>b?b:v)}
+function lerp(a,b,t){return a+(b-a)*t}
+function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t)}
+function easeIO(t){t=clamp(t,0,1);return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2}
+function pad2(n){return (n<10?'0':'')+n}
+function fmtT(h){var s=h<0?'−':'+',a=Math.abs(h),hh=Math.floor(a),mm=Math.floor((a-hh)*60+1e-6);return 'T'+s+pad2(hh)+':'+pad2(mm)}
+function fmtAbs(h){var a=8+h,d=Math.floor(a/24),r=a-d*24,hh=Math.floor(r),mm=Math.floor((r-hh)*60+1e-6);
+  var dl=(d===0)?'D日':(d>0?'D+'+d:'D−'+(-d));return dl+' '+pad2(hh)+':'+pad2(mm)}
+var _seed=7;function rnd(){_seed=(_seed*1103515245+12345)&0x7fffffff;return _seed/0x7fffffff}
+
+/* ================= 陣營 / 節點 / 人物 ================= */
+var FACTIONS={
+  sea :{name:'海側船方', en:'SEA SIDE',  hex:'#2e86ff', emblem:'⚓'},
+  port:{name:'港埠營運', en:'PORT OPS',  hex:'#ff4d4d', emblem:'🏗'},
+  gov :{name:'政府監理', en:'GOV / CIQ', hex:'#2fd573', emblem:'🛡'},
+  land:{name:'陸側物流', en:'LAND LOG',  hex:'#ff9f2e', emblem:'🚚'},
+  hub :{name:'PCS 樞紐', en:'PCS HUB',   hex:'#35d6ff', emblem:'◈'}
+};
+function facInt(f){return parseInt(FACTIONS[f].hex.slice(1),16)}
+
+var NODES=[
+ {id:'ship',   name:'鴻運輪',        fac:'sea', dyn:true},
+ {id:'agent',  name:'船務代理',      fac:'sea',  x:286, z:470, w:26,d:20,h:22},
+ {id:'carrier',name:'航商營運中心',  fac:'sea',  x:380, z:545, w:32,d:22,h:26},
+ {id:'vts',    name:'港務公司 VTS',  fac:'port', x:210, z:300, tower:true},
+ {id:'tos',    name:'碼頭營運商',    fac:'port', x:250, z:-470,w:36,d:24,h:18},
+ {id:'pilot',  name:'引水站',        fac:'port', x:-300,z:470, w:22,d:16,h:12},
+ {id:'tugco',  name:'拖船隊',        fac:'port', x:60,  z:425, w:18,d:14,h:10},
+ {id:'customs',name:'海關',          fac:'gov',  x:640, z:-240,w:46,d:28,h:26},
+ {id:'imm',    name:'移民署',        fac:'gov',  x:770, z:-150,w:24,d:18,h:18},
+ {id:'quar',   name:'檢疫站',        fac:'gov',  x:770, z:-70, w:24,d:18,h:16},
+ {id:'mpb',    name:'航港局',        fac:'gov',  x:770, z:10,  w:26,d:18,h:20},
+ {id:'broker', name:'報關行',        fac:'land', x:700, z:210, w:24,d:18,h:16},
+ {id:'fwd',    name:'貨運承攬',      fac:'land', x:790, z:260, w:24,d:18,h:14},
+ {id:'truckco',name:'貨櫃車隊',      fac:'land', x:630, z:330, w:32,d:20,h:12},
+ {id:'shipper',name:'貨主物流園',    fac:'land', x:1320,z:-60, w:64,d:38,h:18},
+ {id:'pcs',    name:'PCS 資料樞紐',  fac:'hub',  x:390, z:-10, hub:true}
+];
+var NODE={};NODES.forEach(function(n){NODE[n.id]=n});
+
+var PERSONS=[
+ {id:'capt',   name:'陳志豪', title:'船長 MASTER',   fac:'sea'},
+ {id:'pilotP', name:'林大川', title:'引水人 PILOT',  fac:'port'},
+ {id:'officer',name:'張文德', title:'海關關員',      fac:'gov'},
+ {id:'brokerP',name:'王美玲', title:'報關士',        fac:'land'},
+ {id:'foreman',name:'李慶宗', title:'碼頭領班',      fac:'port'},
+ {id:'agentP', name:'黃國彬', title:'船務代理',      fac:'sea'}
+];
+var FACTION_MEMBERS={
+ sea :[{l:'鴻運輪',n:'ship'},{l:'船長 陳志豪',p:'capt'},{l:'代理 黃國彬',n:'agent'},{l:'航商',n:'carrier'}],
+ port:[{l:'VTS 港務',n:'vts'},{l:'引水 林大川',p:'pilotP'},{l:'領班 李慶宗',p:'foreman'},{l:'拖船隊',n:'tugco'},{l:'碼頭營運',n:'tos'}],
+ gov :[{l:'海關 張文德',p:'officer'},{l:'移民署',n:'imm'},{l:'檢疫',n:'quar'},{l:'航港局',n:'mpb'}],
+ land:[{l:'報關 王美玲',p:'brokerP'},{l:'貨運承攬',n:'fwd'},{l:'貨櫃車隊',n:'truckco'},{l:'貨主',n:'shipper'}]
+};
+
+var SHIPDATA={name:'鴻運輪 HONG YUN', imo:'9831745', teu:'8,500 TEU', call:'BHYN7', next:'新加坡 SGSIN'};
+
+/* ================= 16 筆單證訊息 ================= */
+var MSGS=[
+{t:-72,key:'epc',name:'入港預報',std:'ISO 28005 EPC',from:'agent',to:['vts','customs','imm','quar','mpb','tos','pilot'],tm:240,pm:10,
+ sum:[['船名','鴻運輪 HONG YUN'],['IMO','9831745'],['ETA(錨地)','D日 08:00'],['載運','8,500 TEU(進口 768)'],['抵港吃水','14.5 m'],['申請','泊位/引水/拖船 預排']]},
+{t:-24,key:'mani',name:'艙單申報',std:'IMO FAL 2 Cargo Declaration',from:'agent',to:['customs','vts','tos','broker'],tm:360,pm:15,
+ sum:[['提單','1,248 筆'],['進口櫃','768 TEU'],['轉口櫃','214 TEU'],['危險品','12 TEU(詳 FAL 7)']]},
+{t:-23.6,key:'crew',name:'船員名單',std:'IMO FAL 5 Crew List',from:'agent',to:['imm','quar'],tm:120,pm:5,
+ sum:[['船員','21 名(無異動)'],['國籍','台灣/菲律賓/緬甸'],['健康申報','全員正常']]},
+{t:-23.2,key:'dg',name:'危險品申報',std:'IMO FAL 7 DG Manifest',from:'agent',to:['customs','vts','tos'],tm:180,pm:10,
+ sum:[['危險品','12 TEU'],['類別','Class 3 易燃液體 ×8、Class 9 ×4'],['積載','甲板面・遠離機艙']]},
+{t:-6,key:'berth',name:'泊位指泊',std:'PCS Berth Allocation',from:'vts',to:['ship','agent','tos','pilot','tugco'],tm:90,pm:5,
+ sum:[['指定泊位','第 70 號碼頭(船艏向北)'],['預定靠泊','D日 17:00'],['橋式機','4 部預派']]},
+{t:-4,key:'preq',name:'引水拖船派遣',std:'Pilotage / Towage Order',from:'pilot',to:['ship','vts','tugco'],tm:60,pm:5,
+ sum:[['引水人','林大川'],['登輪點','防波堤外 1.2 浬'],['拖船','港勤 11・港勤 12']]},
+{t:0.3,key:'ata',name:'抵港報告 ATA',std:'AIS → VTS 自動回報',from:'ship',to:['vts'],tm:30,pm:1,
+ sum:[['ATA(錨地)','D日 08:18'],['錨位','A-3'],['候泊序','第 4 順位']]},
+{t:5,key:'permit',name:'進港許可',std:'航港局 e-Permit',from:'mpb',to:['ship','vts','pilot'],tm:120,pm:8,
+ sum:[['許可文號','KHH-2026-18834'],['核准航道','第二港口主航道'],['限制','港內航速 ≤ 8 節']]},
+{t:9.3,key:'ciq',name:'CIQ 聯合查驗',std:'關務/移民/檢疫 聯審',from:'customs',to:['ship','agent'],tm:150,pm:20,
+ sum:[['方式','線上預審+登輪抽核'],['查驗','文件抽核 20 分鐘'],['結果','合格・准予作業']]},
+{t:10,key:'first',name:'首吊回報',std:'TOS Operations Start',from:'tos',to:['vts','carrier'],tm:30,pm:2,
+ sum:[['首吊','D日 18:00'],['作業計畫','卸 768 / 裝 1,090'],['橋式機','4 部全開']]},
+{t:20,key:'release',name:'海關放行',std:'Customs e-Release',from:'customs',to:['broker','truckco','shipper','tos'],tm:300,pm:20,
+ sum:[['放行','768 TEU 進口貨'],['抽驗','C3 查驗 2 櫃(另案處理)'],['通知','電子訊息直通車隊']]},
+{t:20.3,key:'eir',name:'電子提櫃單 EIR',std:'e-EIR Gate Pass',from:'broker',to:['truckco','tos'],tm:90,pm:5,
+ sum:[['提櫃效期','72 小時'],['首班配車','38 車次'],['閘口','OCR 自動辨識放行']]},
+{t:34,key:'last',name:'末吊回報',std:'TOS Operations End',from:'tos',to:['vts','agent'],tm:30,pm:2,
+ sum:[['末吊','D+1 18:00'],['總吊次','1,858 個移動'],['平均','118 移動/小時']]},
+{t:35,key:'clearreq',name:'結關申請',std:'Port Clearance Request',from:'agent',to:['customs','mpb'],tm:240,pm:15,
+ sum:[['出口艙單','已核對'],['港費','線上代徵完成'],['離港吃水','14.9 m']]},
+{t:36,key:'clearance',name:'離港許可(結關)',std:'Port Clearance',from:'mpb',to:['ship','agent','vts','pilot'],tm:180,pm:10,
+ sum:[['結關','准予離港'],['引水','D+1 20:30 登輪'],['下一港','新加坡 SGSIN']]},
+{t:38.6,key:'atd',name:'離港報告 ATD',std:'AIS → VTS 自動回報',from:'ship',to:['vts'],tm:30,pm:1,
+ sum:[['ATD','D+1 22:18'],['在港時間','38.3 小時'],['離港動態','航向 205°・17 節']]}
+];
+var MSGK={};MSGS.forEach(function(m){MSGK[m.key]=m});
+
+/* ================= 演出時間 ⇄ 模擬時間 ================= */
+var SHOW_TOTAL=240;
+var SEGS=[
+ [0,15,-78,-71],[15,22,-71,-25],[22,40,-25,-22],[40,48,-22,-7],[48,58,-7,-3],
+ [58,70,-3,0.5],[70,82,0.5,6],[82,100,6,7.7],[100,124,7.7,9.1],[124,136,9.1,10.3],
+ [136,166,10.3,20.5],[166,186,20.5,34.2],[186,200,34.2,36.3],[200,226,36.3,38.7],[226,240,38.7,42]
+];
+function simAt(s){s=clamp(s,0,SHOW_TOTAL);
+ for(var i=0;i<SEGS.length;i++){var g=SEGS[i];
+  if(s<=g[1])return g[2]+(g[3]-g[2])*((s-g[0])/(g[1]-g[0]));}
+ return SEGS[SEGS.length-1][3];}
+function showOf(t){
+ if(t<=SEGS[0][2])return 0;
+ for(var i=0;i<SEGS.length;i++){var g=SEGS[i];
+  if(t<=g[3])return g[0]+(g[1]-g[0])*clamp((t-g[2])/(g[3]-g[2]),0,1);}
+ return SHOW_TOTAL;}
+
+var PHASES=[
+ {s:0,e:48,name:'預報申報',c:'rgba(46,134,255,.20)'},
+ {s:48,e:82,name:'抵港候泊',c:'rgba(255,193,77,.15)'},
+ {s:82,e:124,name:'引航靠泊',c:'rgba(255,77,77,.15)'},
+ {s:124,e:186,name:'裝卸作業',c:'rgba(47,213,115,.14)'},
+ {s:186,e:240,name:'結關離港',c:'rgba(53,214,255,.15)'}
+];
+
+/* ================= 主船關鍵影格 [t,x,z,hdg,kn] ================= */
+var SHIP_KF=[
+[-78,-2700,1560,60,16],[-30,-2000,1120,60,16],[-3,-1500,860,55,12],[-0.5,-1330,770,40,6],
+[0.3,-1190,665,-17,1],[0.5,-1185,660,-17,0],[6,-1185,660,-17,0],[6.5,-1090,590,40,3],
+[7,-780,405,76,6],[7.6,-520,363,84,6],[7.95,-220,338,70,5],[8.25,-10,190,36,4],
+[8.55,78,-40,16,3],[8.8,100,-185,6,1.5],[9.05,118,-300,0,0],[36.5,118,-300,0,0],
+[36.9,78,-255,-14,1],[37.2,56,-110,-52,2],[37.55,-5,130,-108,3],[37.85,-200,330,-96,5],
+[38.15,-520,363,-93,6],[38.55,-840,405,-101,8],[39.3,-1500,600,-117,13],[42,-2900,1300,-120,17]];
+
+function shipAt(t){
+ var k=SHIP_KF,a,b,u,i;
+ if(t<=k[0][0]){a=k[0];return{x:a[1],z:a[2],hdg:a[3],kn:a[4]};}
+ for(i=0;i<k.length-1;i++){a=k[i];b=k[i+1];
+  if(t<=b[0]){u=smooth((t-a[0])/(b[0]-a[0]));
+   return{x:lerp(a[1],b[1],u),z:lerp(a[2],b[2],u),hdg:lerp(a[3],b[3],u),kn:lerp(a[4],b[4],u)};}}
+ a=k[k.length-1];return{x:a[1],z:a[2],hdg:a[3],kn:a[4]};
+}
+function shipStatus(t){
+ if(t<0.3)return['航行中','#1d5e8a'];
+ if(t<6)return['錨泊','#6b5c1f'];
+ if(t<6.95)return['移航中','#1d5e8a'];
+ if(t<9.05)return['引航中','#7a3b8f'];
+ if(t<10)return['靠泊(繫妥)','#1f6b46'];
+ if(t<34)return['裝卸中','#1f6b46'];
+ if(t<36.5)return['待結關','#6b5c1f'];
+ if(t<38.45)return['離泊引航','#7a3b8f'];
+ return['離港','#1d5e8a'];
+}
+function shipDraft(t){return t<10?14.5:(t<34?lerp(14.5,14.9,(t-10)/24):14.9)}
+function frameOff(st,f,r,y){var h=st.hdg*D2R,s=Math.sin(h),c=Math.cos(h);
+ return new THREE.Vector3(st.x+s*f+c*r, y, st.z-c*f+s*r);}
+function hdgFromDir(dx,dz){return Math.atan2(dx,-dz)/D2R}
+
+/* ================= 旁白 / 事件字卡 ================= */
+var NARR=[
+{s:1.5,type:'vo',k:'PORT CALL・特別報導',t:'一艘船、38 小時、16 份單證',sub:'今晚,我們跟著「鴻運輪」走完一趟完整的 Port Call。'},
+{s:12.8,type:'ev',k:'T−72h|預報',t:'入港預報送出',sub:'船務代理一次申報,ISO 28005 訊息同步分送 7 個單位。'},
+{s:17,type:'vo',k:'資料樞紐',t:'PCS:港口的中央神經',sub:'過去要打 7 通電話、傳 7 份傳真;現在,一筆訊息搞定。'},
+{s:24,type:'ev',k:'T−24h|申報',t:'電子申報:艙單・船員・危險品',sub:'1,248 筆提單、21 名船員、12 TEU 危險品,一次入庫。'},
+{s:33,type:'vo',k:'單一窗口',t:'IMO FAL 單證,全面電子化',sub:'海關、移民、檢疫、航港局——同一份資料,各取所需。'},
+{s:42,type:'ev',k:'T−6h|指泊',t:'第 70 號碼頭,預排完成',sub:'泊位、橋式機、引水與拖船,在船抵達前已就緒。'},
+{s:50,type:'vo',k:'臨港',t:'外海 12 浬,鴻運輪減速',sub:'VTS 雷達已鎖定,錨地 A-3 虛位以待。'},
+{s:59,type:'ev',k:'T+0|抵錨地',t:'ATA:抵達錨地',sub:'AIS 自動回報,候泊序第 4 順位。'},
+{s:66,type:'vo',k:'候泊',t:'錨地等待:5.7 小時',sub:'傳統流程平均 14 小時——PCS 把等待砍掉六成。'},
+{s:73,type:'ev',k:'T+5h|許可',t:'進港許可核發',sub:'航港局 e-Permit:KHH-2026-18834。'},
+{s:79,type:'vo',k:'起錨',t:'起錨,移航引水站',sub:'拖船「港勤 11・12」同步出港接應。'},
+{s:88,type:'ev',k:'T+7h|引航',t:'引水人登輪',sub:'林大川自引水艇攀上駕駛台,接手操船。'},
+{s:96,type:'vo',k:'進港',t:'穿越防波堤,進入第二港口',sub:'航速 6 節,主航道紅綠浮標指引。'},
+{s:104,type:'vo',k:'拖船編隊',t:'兩部拖船,一推一頂',sub:'8,500 TEU 的巨體,在港池裡精準轉向。'},
+{s:114,type:'ev',k:'T+9h|靠泊',t:'橫移靠泊・第 70 號碼頭',sub:'毫米級的力學芭蕾——船艏向北,右舷繫妥。'},
+{s:122,type:'ev',k:'CIQ',t:'聯合查驗:線上預審完成',sub:'文件抽核 20 分鐘,准予作業。'},
+{s:127,type:'ev',k:'T+10h|首吊',t:'首吊!裝卸作業開始',sub:'4 部橋式起重機全開,每小時 118 個移動。'},
+{s:134,type:'vo',k:'晝夜不停',t:'卸 768、裝 1,090',sub:'AGV 與場橋接力,櫃場燈火通明。'},
+{s:146,type:'vo',k:'數據流',t:'每一個吊次,都是一筆訊息',sub:'船舶、碼頭、海關、車隊——看著同一份即時數據。'},
+{s:156,type:'ev',k:'T+20h|放行',t:'海關放行 768 TEU',sub:'電子放行直通報關行與車隊,提櫃倒數。'},
+{s:166,type:'ev',k:'EIR',t:'電子提櫃單核發',sub:'閘口 OCR 自動辨識,車過即放。'},
+{s:172,type:'vo',k:'閘口',t:'等候 8 分鐘 vs 50 分鐘',sub:'紙本年代的車龍,被一張電子單據抹平。'},
+{s:179,type:'vo',k:'聯外',t:'公路+鐵路,雙軌疏運',sub:'貨櫃離港,駛向腹地物流園。'},
+{s:188,type:'ev',k:'T+34h|末吊',t:'末吊完成:1,858 個移動',sub:'裝卸 24 小時收工,開始結關。'},
+{s:194,type:'ev',k:'T+36h|結關',t:'離港許可核發',sub:'港費線上代徵、海關核銷,一站完成。'},
+{s:203,type:'ev',k:'離泊',t:'拖船協助離泊',sub:'船艏外擺,駛向主航道。'},
+{s:213,type:'vo',k:'引水交還',t:'引水人於堤外離船',sub:'「鴻運輪,一路順風。」'},
+{s:222,type:'ev',k:'T+38h|離港',t:'ATD:離港報告',sub:'在港 38.3 小時,航向下一站:新加坡。'},
+{s:228,type:'vo',k:'數字會說話',t:'完整 Port Call:38.3 小時',sub:'傳統流程約 58 小時——省下的,是整整一個白天。'},
+{s:233,type:'vo',k:'結語',t:'這,就是 PCS',sub:'一次申報・多方共享・全程可視。'}
+];
+
+/* ================= 鏡位 ================= */
+var CAMS={
+ aerialFar:{pos:[1500,2100,2300],tgt:[150,0,-100]},
+ aerial:{pos:[900,1200,1500],tgt:[200,0,0]},
+ aerialW:{pos:[-300,1500,2100],tgt:[-300,0,200]},
+ hub:{pos:[560,180,260],tgt:[390,40,-10]},
+ tower:{pos:[214,108,306],trackShip:true},
+ anchor:{pos:[-1900,520,1500],tgt:[-1250,10,700]},
+ anchorHigh:{pos:[-1500,1000,1700],tgt:[-1250,0,700]},
+ follow:{frame:[-240,-120,140]},
+ followLow:{frame:[60,-150,18]},
+ followClose:{frame:[-130,-70,70]},
+ berth:{pos:[-60,60,-120],tgt:[118,30,-300]},
+ crane:{pos:[60,30,-430],tgt:[178,60,-300]},
+ opsOrbit:{orbit:[160,-300,420,260]},
+ yardHigh:{pos:[400,700,400],tgt:[400,0,-250]},
+ gate:{pos:[820,140,330],tgt:[560,10,40]}
+};
+var DIRECTOR=[[0,'aerialFar'],[10,'hub'],[20,'aerial'],[24,'hub'],[40,'aerialW'],[48,'tower'],
+[58,'anchor'],[70,'anchorHigh'],[84,'follow'],[92,'followLow'],[100,'tower'],[108,'followClose'],
+[120,'berth'],[127,'berth'],[131,'crane'],[140,'opsOrbit'],[158,'hub'],[166,'gate'],
+[178,'yardHigh'],[186,'hub'],[200,'follow'],[212,'tower'],[222,'aerialFar'],[232,'aerialFar']];
+
+/* ================= Three.js 初始化 ================= */
+var scene,camera,renderer,sun;
+var SKY_DAY=0x9fd3ea, SKY_STORM=0x2b3a47, FOG_DAY=0xa9cfdd;
+function initThree(){
+ renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ renderer.setSize(window.innerWidth,window.innerHeight);
+ renderer.outputEncoding=THREE.sRGBEncoding;
+ $('gl').appendChild(renderer.domElement);
+ scene=new THREE.Scene();
+ scene.background=new THREE.Color(SKY_DAY);
+ scene.fog=new THREE.Fog(FOG_DAY,1600,6200);
+ camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,2,16000);
+ camera.position.set(1500,2100,2300);camera.lookAt(150,0,-100);
+ var hemi=new THREE.HemisphereLight(0xeaf4ff,0x33444f,0.95);scene.add(hemi);
+ sun=new THREE.DirectionalLight(0xfff0d8,1.05);sun.position.set(-900,1200,-500);scene.add(sun);
+ var amb=new THREE.AmbientLight(0x223344,0.5);scene.add(amb);
+ window.addEventListener('resize',function(){
+  camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);});
+}
+
+/* ================= 海面 ================= */
+var water,waterU;
+function buildWater(){
+ var geo=new THREE.PlaneGeometry(10000,9000,150,140);
+ geo.rotateX(-Math.PI/2);
+ geo.translate(-400,0,0);
+ waterU={uT:{value:0},uStorm:{value:0},uSun:{value:new THREE.Vector3(-0.55,0.7,-0.35)}};
+ var vsh=[
+ 'uniform float uT;uniform float uStorm;',
+ 'varying vec3 vN;varying float vH;varying vec3 vWp;',
+ 'void main(){',
+ ' vec3 p=position;',
+ ' float A=1.0+2.4*uStorm;float h=0.0,dx=0.0,dz=0.0;',
+ ' float k1=0.012;vec2 d1=normalize(vec2(0.9,0.6));',
+ ' float w1=k1*dot(d1,p.xz)+uT*0.9;float a1=2.0*A;',
+ ' h+=a1*sin(w1);dx+=a1*k1*d1.x*cos(w1);dz+=a1*k1*d1.y*cos(w1);',
+ ' float k2=0.021;vec2 d2=normalize(vec2(-0.5,1.0));',
+ ' float w2=k2*dot(d2,p.xz)+uT*1.4;float a2=1.0*A;',
+ ' h+=a2*sin(w2);dx+=a2*k2*d2.x*cos(w2);dz+=a2*k2*d2.y*cos(w2);',
+ ' float k3=0.05;vec2 d3=normalize(vec2(0.8,-0.7));',
+ ' float w3=k3*dot(d3,p.xz)+uT*2.2;float a3=0.5*A;',
+ ' h+=a3*sin(w3);dx+=a3*k3*d3.x*cos(w3);dz+=a3*k3*d3.y*cos(w3);',
+ ' p.y=h;vN=normalize(vec3(-dx,1.0,-dz));vH=h;vWp=p;',
+ ' gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}'
+ ].join('\n');
+ var fsh=[
+ 'uniform float uStorm;uniform vec3 uSun;',
+ 'varying vec3 vN;varying float vH;varying vec3 vWp;',
+ 'void main(){',
+ ' vec3 deep=mix(vec3(0.045,0.20,0.31),vec3(0.05,0.10,0.15),uStorm);',
+ ' vec3 shal=mix(vec3(0.11,0.43,0.55),vec3(0.10,0.20,0.26),uStorm);',
+ ' float f=clamp(vH*0.16+0.5,0.0,1.0);vec3 col=mix(deep,shal,f);',
+ ' vec3 N=normalize(vN);float dif=clamp(dot(N,normalize(uSun)),0.0,1.0);',
+ ' col*=0.55+0.55*dif;',
+ ' vec3 V=normalize(cameraPosition-vWp);vec3 H=normalize(normalize(uSun)+V);',
+ ' float sp=pow(clamp(dot(N,H),0.0,1.0),140.0)*(1.0-uStorm*0.6);',
+ ' col+=vec3(1.0,0.92,0.7)*sp*0.9;',
+ ' col+=vec3(0.7,0.85,0.95)*smoothstep(2.4,3.6,vH)*0.25;',
+ ' gl_FragColor=vec4(col,1.0);}'
+ ].join('\n');
+ var mat=new THREE.ShaderMaterial({uniforms:waterU,vertexShader:vsh,fragmentShader:fsh,fog:false});
+ water=new THREE.Mesh(geo,mat);scene.add(water);
+}
+
+/* ================= 地形與基礎設施 ================= */
+function lam(c){return new THREE.MeshLambertMaterial({color:c})}
+function mkBox(w,h,d,c){return new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam(c))}
+function landBox(x1,z1,x2,z2,topY,c){
+ var w=x2-x1,d=z2-z1,h=topY+12,m=mkBox(w,h,d,c);
+ m.position.set((x1+x2)/2,topY-h/2,(z1+z2)/2);scene.add(m);return m;}
+function segBox(x1,z1,x2,z2,w,topY,h,c){
+ var dx=x2-x1,dz=z2-z1,len=Math.sqrt(dx*dx+dz*dz);
+ var m=mkBox(len,h,w,c);
+ m.position.set((x1+x2)/2,topY-h/2,(z1+z2)/2);
+ m.rotation.y=-Math.atan2(dz,dx);scene.add(m);return m;}
+
+var BUOYS=[],lighthouseBeam,entranceLamps=[],anchorRing;
+var CH_PL=[[-980,372],[-540,362],[-220,340],[0,180],[80,-60]];
+var RAIL_PL=[[420,-560],[700,-600],[1100,-620],[1600,-640]];
+var HIWAY_PL=[[580,40],[760,60],[1000,90],[1250,40],[1500,-160],[1620,-360]];
+
+function plLen(pl){var L=0,i;for(i=0;i<pl.length-1;i++){var dx=pl[i+1][0]-pl[i][0],dz=pl[i+1][1]-pl[i][1];L+=Math.sqrt(dx*dx+dz*dz)}return L}
+function plAt(pl,d){
+ var i,dx,dz,sl;
+ for(i=0;i<pl.length-1;i++){dx=pl[i+1][0]-pl[i][0];dz=pl[i+1][1]-pl[i][1];sl=Math.sqrt(dx*dx+dz*dz);
+  if(d<=sl){var u=d/sl;return{x:pl[i][0]+dx*u,z:pl[i][1]+dz*u,dx:dx/sl,dz:dz/sl}}
+  d-=sl;}
+ dx=pl[pl.length-1][0]-pl[pl.length-2][0];dz=pl[pl.length-1][1]-pl[pl.length-2][1];sl=Math.sqrt(dx*dx+dz*dz);
+ return{x:pl[pl.length-1][0],z:pl[pl.length-1][1],dx:dx/sl,dz:dz/sl};}
+
+function road(pl,w,c){
+ var i;for(i=0;i<pl.length-1;i++)segBox(pl[i][0],pl[i][1],pl[i+1][0],pl[i+1][1],w,6.7,1.4,c);
+ var L=plLen(pl),d;
+ for(d=14;d<L;d+=30){var p=plAt(pl,d);
+  var m=mkBox(9,0.5,1.1,0xb8c4cc);m.position.set(p.x,7.05,p.z);
+  m.rotation.y=-Math.atan2(p.dz,p.dx);scene.add(m);}}
+
+function buildTerrain(){
+ var landC=0x6f7d72,landC2=0x76836f;
+ landBox(-262,-1080,-150,255,6,landC2);            /* 旗津島 */
+ landBox(-262,432,1650,920,6,landC);               /* 南岸地 */
+ landBox(150,-1300,1650,432,6,landC);              /* 東岸主陸 */
+ landBox(150,-540,210,-60,7.4,0x8d9aa6);           /* 碼頭岸肩 */
+ landBox(214,-560,560,-40,7,0x77848e);             /* 櫃場鋪面 */
+ landBox(556,-190,706,-44,7,0x6f8077);             /* 查驗區鋪面 */
+ /* 防波堤 */
+ segBox(-235,255,-520,300,18,8.5,20,0x8a8f93);
+ segBox(-235,432,-565,408,18,8.5,20,0x8a8f93);
+ /* 堤頭信號塔 */
+ [[-520,300,0xff4444],[-565,408,0x35e07a]].forEach(function(e){
+  var t=mkBox(5,16,5,0xcfd6da);t.position.set(e[0],16,e[1]);scene.add(t);
+  var lm=new THREE.Mesh(new THREE.SphereGeometry(2.6,10,10),
+    new THREE.MeshBasicMaterial({color:e[2]}));
+  lm.position.set(e[0],26,e[1]);scene.add(lm);
+  entranceLamps.push({m:lm,base:e[2]});});
+ /* 航道虛線 */
+ var pts=[],i;
+ for(i=0;i<CH_PL.length;i++)pts.push(new THREE.Vector3(CH_PL[i][0],3.8,CH_PL[i][1]));
+ var lg=new THREE.BufferGeometry().setFromPoints(pts);
+ var ln=new THREE.Line(lg,new THREE.LineDashedMaterial({color:0xbfeaff,dashSize:18,gapSize:14,transparent:true,opacity:0.55}));
+ ln.computeLineDistances();scene.add(ln);
+ /* 紅綠浮標 */
+ var L=plLen(CH_PL),d;
+ for(d=70;d<L-60;d+=150){var p=plAt(CH_PL,d),nx=-p.dz,nz=p.dx,s;
+  for(s=-1;s<=1;s+=2){
+   var col=s<0?0xff4040:0x35e07a;
+   var b=new THREE.Mesh(new THREE.ConeGeometry(4.5,11,8),new THREE.MeshLambertMaterial({color:col,emissive:col,emissiveIntensity:0.35}));
+   b.position.set(p.x+nx*36*s,5,p.z+nz*36*s);scene.add(b);
+   BUOYS.push({m:b,ph:d*0.05+s});}}
+ /* 錨地圈 */
+ var cur=new THREE.EllipseCurve(0,0,280,280,0,TAU,false,0),cp=cur.getPoints(96),ap=[];
+ for(i=0;i<cp.length;i++)ap.push(new THREE.Vector3(-1250+cp[i].x,3.6,700+cp[i].y));
+ var ag=new THREE.BufferGeometry().setFromPoints(ap);
+ anchorRing=new THREE.Line(ag,new THREE.LineDashedMaterial({color:0xffd27a,dashSize:14,gapSize:12,transparent:true,opacity:0.6}));
+ anchorRing.computeLineDistances();scene.add(anchorRing);
+ /* 碼頭繫纜樁與護舷 */
+ for(var zz=-530;zz<=-70;zz+=32){
+  var bo=new THREE.Mesh(new THREE.CylinderGeometry(1.6,2,3.4,8),lam(0x2c333a));
+  bo.position.set(153,9,zz);scene.add(bo);
+  var fe=mkBox(1.6,4,9,0x20262c);fe.position.set(149.6,5,zz+16);scene.add(fe);}
+ /* 道路 */
+ road(HIWAY_PL,30,0x3c454d);
+ road([[770,46],[640,42],[470,42]],36,0x3c454d);
+ road([[470,42],[420,-60],[420,-200],[380,-340]],18,0x434c54);
+ road([[420,-60],[300,-60]],14,0x434c54);
+ /* 鐵路 */
+ for(i=0;i<RAIL_PL.length-1;i++)segBox(RAIL_PL[i][0],RAIL_PL[i][1],RAIL_PL[i+1][0],RAIL_PL[i+1][1],9,6.6,1.2,0x39414a);
+ var RL=plLen(RAIL_PL);
+ for(d=6;d<RL;d+=14){var rp=plAt(RAIL_PL,d);
+  var tie=mkBox(2,0.5,7.6,0x55534a);tie.position.set(rp.x,7,rp.z);
+  tie.rotation.y=-Math.atan2(rp.dz,rp.dx);scene.add(tie);}
+ /* 燈塔 */
+ var lh=new THREE.Mesh(new THREE.CylinderGeometry(4,5.5,34,12),lam(0xf2f4f5));
+ lh.position.set(-206,23,-1040);scene.add(lh);
+ var cap=new THREE.Mesh(new THREE.ConeGeometry(5,8,12),lam(0xc23a3a));
+ cap.position.set(-206,44,-1040);scene.add(cap);
+ lighthouseBeam=new THREE.Mesh(new THREE.BoxGeometry(240,1.6,5),
+  new THREE.MeshBasicMaterial({color:0xfff2c0,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false}));
+ lighthouseBeam.position.set(-206,40,-1040);scene.add(lighthouseBeam);
+ /* 壽山 */
+ var hill=new THREE.Mesh(new THREE.ConeGeometry(150,160,9),lam(0x5b7257));
+ hill.position.set(330,76,-1160);scene.add(hill);
+ var hill2=new THREE.Mesh(new THREE.ConeGeometry(90,90,8),lam(0x637a5d));
+ hill2.position.set(430,46,-1220);scene.add(hill2);
+ /* 市區天際線 */
+ _seed=23;
+ for(i=0;i<16;i++){
+  var bw=22+rnd()*30,bh=26+rnd()*90,bx=500+rnd()*380,bz=-1230+rnd()*330;
+  var bld=mkBox(bw,bh,bw*0.8,0x97a3ab);bld.position.set(bx,6+bh/2,bz);scene.add(bld);}
+ var t85=mkBox(30,224,30,0xa7b4bd);t85.position.set(560,118,-940);scene.add(t85);
+ var ant=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,28,6),lam(0x6c7880));
+ ant.position.set(560,244,-940);scene.add(ant);
+}
+
+var ZONES=[
+[-1250,18,700,'外海錨地','ANCHORAGE',7000],
+[-650,14,368,'主航道','MAIN CHANNEL',5000],
+[-380,24,258,'北防波堤','N. BREAKWATER',3200],
+[-430,24,436,'南防波堤','S. BREAKWATER',3200],
+[-543,18,356,'第二港口','HARBOR ENTRANCE',4200],
+[-206,26,-330,'旗津半島','CIJIN PENINSULA',5200],
+[40,12,70,'轉向池','TURNING BASIN',2400],
+[180,52,-300,'第 70 號貨櫃碼頭','CONTAINER TERMINAL NO.70',5200],
+[400,32,-300,'貨櫃場','CONTAINER YARD',3000],
+[632,26,-118,'海關查驗區','CUSTOMS INSPECTION',2600],
+[560,30,46,'閘口','TERMINAL GATE',2800],
+[1240,22,40,'聯外公路','PORT HIGHWAY',3800],
+[1100,20,-620,'港區鐵路','PORT RAILWAY',3400],
+[330,172,-1160,'壽山','SHOUSHAN',6000],
+[-206,56,-1040,'高雄燈塔','LIGHTHOUSE',4200],
+[-300,30,470,'引水站','PILOT STATION',3400]
+];
+
+/* ================= 旗幟 ================= */
+var FLAGS=[];
+function makeFlagTex(fac){
+ var f=FACTIONS[fac],c=document.createElement('canvas');c.width=128;c.height=80;
+ var x=c.getContext('2d');
+ x.fillStyle=f.hex;x.fillRect(0,0,128,80);
+ x.fillStyle='rgba(0,0,0,.22)';x.fillRect(0,58,128,22);
+ x.font='40px serif';x.textAlign='center';x.textBaseline='middle';
+ x.fillText(f.emblem,64,32);
+ x.fillStyle='#fff';x.font='bold 13px JetBrains Mono,monospace';
+ x.fillText(f.en,64,69);
+ var t=new THREE.CanvasTexture(c);return t;}
+function addFlag(x,y,z,fac){
+ var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.7,46,6),lam(0xb9c2c8));
+ pole.position.set(x,y+23,z);scene.add(pole);
+ var geo=new THREE.PlaneGeometry(26,16,8,5);
+ var mat=new THREE.MeshBasicMaterial({map:makeFlagTex(fac),side:THREE.DoubleSide});
+ var m=new THREE.Mesh(geo,mat);
+ m.position.set(x+13.4,y+38,z);scene.add(m);
+ FLAGS.push({m:m,geo:geo,base:geo.attributes.position.array.slice(0),ph:rnd()*TAU});
+ return m;}
+
+/* ================= 建物 / 樞紐 / 塔台 ================= */
+var nodeAnchor={},RAY_OBJS=[],HUB={},towerBeacon;
+function buildBuilding(n){
+ var g=new THREE.Group(),f=FACTIONS[n.fac];
+ var body=mkBox(n.w,n.h,n.d,0xb3bdc2);body.position.y=6+n.h/2;g.add(body);
+ var roof=mkBox(n.w+2,1.6,n.d+2,0x424c54);roof.position.y=6+n.h+0.8;g.add(roof);
+ var trim=new THREE.Mesh(new THREE.BoxGeometry(n.w+0.4,2.2,n.d+0.4),
+   new THREE.MeshLambertMaterial({color:facInt(n.fac),emissive:facInt(n.fac),emissiveIntensity:0.35}));
+ trim.position.y=6+n.h-2.4;g.add(trim);
+ var door=mkBox(n.w*0.3,5,1,0x232a30);door.position.set(0,8.5,n.d/2+0.3);g.add(door);
+ g.position.set(n.x,0,n.z);scene.add(g);
+ addFlag(n.x+n.w/2+4,6,n.z+n.d/2+4,n.fac);
+ body.userData={type:'node',id:n.id};RAY_OBJS.push(body);
+ nodeAnchor[n.id]={x:n.x,y:6+n.h+16,z:n.z};
+}
+function buildVTS(){
+ var n=NODE.vts;
+ var base=mkBox(30,10,24,0xb3bdc2);base.position.set(n.x,11,n.z);scene.add(base);
+ var shaft=new THREE.Mesh(new THREE.CylinderGeometry(6,7.5,86,12),lam(0xc7ced3));
+ shaft.position.set(n.x,6+10+43,n.z);scene.add(shaft);
+ var deck=new THREE.Mesh(new THREE.CylinderGeometry(15,12,9,12),lam(0x9aa6ad));
+ deck.position.set(n.x,6+96+4.5,n.z);scene.add(deck);
+ var win=new THREE.Mesh(new THREE.CylinderGeometry(15.3,15.3,3.6,12),
+   new THREE.MeshLambertMaterial({color:0x6fd8ff,emissive:0x2a98c8,emissiveIntensity:0.7}));
+ win.position.set(n.x,6+96+5,n.z);scene.add(win);
+ var ant=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.6,22,6),lam(0x6c7880));
+ ant.position.set(n.x,6+105+16,n.z);scene.add(ant);
+ towerBeacon=new THREE.Mesh(new THREE.SphereGeometry(1.6,8,8),new THREE.MeshBasicMaterial({color:0xff4444}));
+ towerBeacon.position.set(n.x,6+105+28,n.z);scene.add(towerBeacon);
+ deck.userData={type:'node',id:'vts'};RAY_OBJS.push(deck);
+ addFlag(n.x+14,6,n.z+16,'port');
+ nodeAnchor.vts={x:n.x,y:128,z:n.z};
+}
+function buildHub(){
+ var n=NODE.pcs;
+ var base=new THREE.Mesh(new THREE.CylinderGeometry(22,25,5,18),lam(0x2b3a47));
+ base.position.set(n.x,8.5,n.z);scene.add(base);
+ var core=new THREE.Mesh(new THREE.SphereGeometry(7,18,18),
+  new THREE.MeshLambertMaterial({color:0x35d6ff,emissive:0x1ec8ff,emissiveIntensity:1.2}));
+ core.position.set(n.x,30,n.z);scene.add(core);
+ var rings=[],i;
+ for(i=0;i<3;i++){
+  var r=new THREE.Mesh(new THREE.TorusGeometry(12+i*4.5,0.45,8,48),
+   new THREE.MeshBasicMaterial({color:0x55e0ff,transparent:true,opacity:0.7,blending:THREE.AdditiveBlending,depthWrite:false}));
+  r.position.set(n.x,30,n.z);scene.add(r);rings.push(r);}
+ var beam=new THREE.Mesh(new THREE.CylinderGeometry(5.5,8,130,14,1,true),
+  new THREE.MeshBasicMaterial({color:0x35d6ff,transparent:true,opacity:0.10,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+ beam.position.set(n.x,75,n.z);scene.add(beam);
+ var glow=new THREE.Mesh(new THREE.RingGeometry(24,31,36),
+  new THREE.MeshBasicMaterial({color:0x35d6ff,transparent:true,opacity:0.22,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+ glow.rotation.x=-Math.PI/2;glow.position.set(n.x,7.2,n.z);scene.add(glow);
+ core.userData={type:'node',id:'pcs'};RAY_OBJS.push(core);
+ HUB={core:core,rings:rings,beam:beam,glow:glow,x:n.x,z:n.z};
+ nodeAnchor.pcs={x:n.x,y:52,z:n.z};
+}
+
+/* ================= 橋式起重機 ================= */
+var CRANES=[],CPAL=[0xb0533f,0x3f6fb0,0x3f8f63,0xc07a3a,0x7d8a94];
+function linkBar(p1,p2,r,c){
+ var d=new THREE.Vector3().subVectors(p2,p1),len=d.length();
+ var m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,6),lam(c));
+ m.position.copy(p1).add(p2).multiplyScalar(0.5);
+ m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.clone().normalize());
+ scene.add(m);return m;}
+function buildCrane(zc,idx){
+ var g=new THREE.Group(),red=0xc0413a,wht=0xe8ecef,xs=[162,196],zs=[zc-13,zc+13],i,j;
+ for(i=0;i<2;i++)for(j=0;j<2;j++){
+  var leg=mkBox(3.2,62,3.2,red);leg.position.set(xs[i],37,zs[j]);g.add(leg);}
+ for(i=0;i<2;i++){
+  var cb=mkBox(3,3,29,red);cb.position.set(xs[i],64,zc);g.add(cb);}
+ var pb=mkBox(40,3,3,red);pb.position.set(179,64,zc-13);g.add(pb);
+ var pb2=mkBox(40,3,3,red);pb2.position.set(179,64,zc+13);g.add(pb2);
+ var boom=mkBox(142,3,4.6,wht);boom.position.set(147,72,zc);g.add(boom);
+ var apex=mkBox(3,24,3,red);apex.position.set(196,86,zc);g.add(apex);
+ linkBar(new THREE.Vector3(196,97,zc),new THREE.Vector3(80,74,zc),0.7,0xd8dde2).parent=null;
+ var house=mkBox(16,10,13,wht);house.position.set(200,68,zc);g.add(house);
+ var lamp=new THREE.Mesh(new THREE.SphereGeometry(1.5,8,8),new THREE.MeshBasicMaterial({color:0x2fd573}));
+ lamp.position.set(196,99,zc);g.add(lamp);
+ var trolley=mkBox(9,3,7,0x333c44);trolley.position.set(192,69,zc);g.add(trolley);
+ var cable=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.28,1,5),lam(0x222a30));g.add(cable);
+ var spr=mkBox(13,1.8,5.4,0xd9b13b);spr.position.set(192,58,zc);g.add(spr);
+ var cont=mkBox(12.6,5.2,5.6,CPAL[idx%5]);cont.position.set(192,54.5,zc);cont.visible=false;g.add(cont);
+ scene.add(g);
+ CRANES.push({g:g,trolley:trolley,cable:cable,spr:spr,cont:cont,lamp:lamp,zc:zc,idx:idx});
+}
+
+/* ================= 櫃場 / RTG / AGV 車道 ================= */
+var RTGS=[];
+function buildYard(){
+ _seed=91;
+ var buckets=[[],[],[],[],[]],cols=[262,312,362,412,462,512],z0s=[-500,-260];
+ cols.forEach(function(cx){z0s.forEach(function(z0){
+  for(var r=0;r<3;r++)for(var b=0;b<8;b++){
+   var hgt=1+Math.floor(rnd()*3.6);
+   for(var k=0;k<hgt;k++){
+    var m4=new THREE.Matrix4().makeTranslation(cx+r*7,7+2.6+k*5.05,z0+b*14);
+    buckets[Math.floor(rnd()*5)].push(m4);}}});});
+ buckets.forEach(function(arr,bi){
+  var im=new THREE.InstancedMesh(new THREE.BoxGeometry(6,5,13),lam(CPAL[bi]),arr.length);
+  for(var i=0;i<arr.length;i++)im.setMatrixAt(i,arr[i]);
+  im.instanceMatrix.needsUpdate=true;scene.add(im);});
+ [262,412].forEach(function(cx,i){
+  var g=new THREE.Group(),y=0xd9b13b;
+  var l1=mkBox(2,27,2,y);l1.position.set(cx-6,20,0);g.add(l1);
+  var l2=mkBox(2,27,2,y);l2.position.set(cx+20,20,0);g.add(l2);
+  var tb=mkBox(30,2,2,y);tb.position.set(cx+7,34,0);g.add(tb);
+  var tr=mkBox(5,2.4,4,0x333c44);tr.position.set(cx+7,31.6,0);g.add(tr);
+  scene.add(g);RTGS.push({g:g,z0:-470,z1:-150,ph:i*0.5});});
+}
+
+/* ================= 閘口 / 查驗區 ================= */
+var gateBooms=[],gateSignal,scanBeam,inspTruck;
+function buildGate(){
+ var cps=[[546,16],[574,16],[546,68],[574,68]];
+ cps.forEach(function(p){
+  var post=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,24,6),lam(0x8b969e));
+  post.position.set(p[0],18,p[1]);scene.add(post);});
+ var canopy=mkBox(34,2.4,60,0xdfe6ea);canopy.position.set(560,30,42);scene.add(canopy);
+ var strip=new THREE.Mesh(new THREE.BoxGeometry(34,1,4),
+  new THREE.MeshLambertMaterial({color:0x35d6ff,emissive:0x1ec8ff,emissiveIntensity:0.8}));
+ strip.position.set(560,28.6,12);scene.add(strip);
+ [[560,28],[560,56]].forEach(function(p){
+  var piv=new THREE.Group();piv.position.set(p[0]-8,11,p[1]-5);
+  var bar=mkBox(15,0.9,0.9,0xff8a3a);bar.position.x=7.5;piv.add(bar);scene.add(piv);
+  gateBooms.push({g:piv,open:0,laneZ:p[1]});});
+ gateSignal=new THREE.Mesh(new THREE.SphereGeometry(1.6,8,8),new THREE.MeshBasicMaterial({color:0x2fd573}));
+ gateSignal.position.set(560,33,42);scene.add(gateSignal);
+ /* OCR 門架 */
+ [[596,22],[596,34]].forEach(function(p){
+  var po=mkBox(1.4,16,1.4,0x6b7780);po.position.set(p[0],14,p[1]);scene.add(po);});
+ var ob=mkBox(1.4,1.4,14,0x6b7780);ob.position.set(596,22.6,28);scene.add(ob);
+ var oe=new THREE.Mesh(new THREE.BoxGeometry(1,1,12),
+  new THREE.MeshLambertMaterial({color:0x35d6ff,emissive:0x35d6ff,emissiveIntensity:1}));
+ oe.position.set(596,21,28);scene.add(oe);
+ /* 查驗區圍籬 */
+ segBox(560,-180,700,-180,0.8,12,5,0x9aa5ac);
+ segBox(560,-50,700,-50,0.8,12,5,0x9aa5ac);
+ segBox(560,-180,560,-50,0.8,12,5,0x9aa5ac);
+ segBox(700,-180,700,-50,0.8,12,5,0x9aa5ac);
+ var shed=mkBox(40,20,26,0x2f7d52);shed.position.set(600,17,-90);scene.add(shed);
+ var shedRoof=mkBox(44,1.6,30,0x1f5238);shedRoof.position.set(600,27.8,-90);scene.add(shedRoof);
+ /* 掃描門 + 光束 */
+ [[630,-142],[650,-142]].forEach(function(p){
+  var po=mkBox(2,18,2,0xc8d0d5);po.position.set(p[0],15,p[1]);scene.add(po);});
+ var st=mkBox(22,2,2,0xc8d0d5);st.position.set(640,24,-142);scene.add(st);
+ scanBeam=new THREE.Mesh(new THREE.PlaneGeometry(18,16),
+  new THREE.MeshBasicMaterial({color:0xff4040,transparent:true,opacity:0.35,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+ scanBeam.position.set(640,14,-142);scanBeam.visible=false;scene.add(scanBeam);
+}
+
+/* ================= 碼頭小設施 ================= */
+function buildPiers(){
+ landBox(-320,450,-278,492,6,0x8d9aa6);   /* 引水站平台 */
+ landBox(46,396,92,432,5,0x8d9aa6);       /* 拖船碼頭 */
+ road([[380,-340],[330,-340],[330,-120],[420,-60]],14,0x434c54);
+}
+
+/* ================= 船舶工廠(局部 +x 為船艏) ================= */
+function setPose(g,x,z,hdg,y){g.position.set(x,y||0,z);g.rotation.y=Math.PI/2-hdg*D2R}
+function buildMainShip(){
+ var g=new THREE.Group();
+ var sh=new THREE.Shape();
+ sh.moveTo(-75,-12);sh.lineTo(45,-12);sh.lineTo(75,0);sh.lineTo(45,12);sh.lineTo(-75,12);sh.closePath();
+ var hg=new THREE.ExtrudeGeometry(sh,{depth:16,bevelEnabled:false});
+ hg.rotateX(-Math.PI/2);
+ var hull=new THREE.Mesh(hg,lam(0x16365c));g.add(hull);
+ var deck=mkBox(128,1.2,22.4,0x24496f);deck.position.set(-8,16.6,0);g.add(deck);
+ var ss=mkBox(14,24,22,0xe9eef2);ss.position.set(-48,28,0);g.add(ss);
+ var brg=mkBox(15,3.4,23.4,0x223240);brg.position.set(-48,37.5,0);g.add(brg);
+ var wing=mkBox(3,1.4,30,0xe9eef2);wing.position.set(-44,39.6,0);g.add(wing);
+ var fun=mkBox(8,13,10,0x2456a0);fun.position.set(-63,23.5,0);g.add(fun);
+ var fb=mkBox(8.4,3,10.4,0xd8dde2);fb.position.set(-63,28,0);g.add(fb);
+ _seed=55;
+ for(var b=0;b<8;b++){
+  var h=8+Math.floor(rnd()*4)*2.5;
+  var bx=mkBox(11,h,20,CPAL[Math.floor(rnd()*5)]);
+  bx.position.set(-28+b*12,17+h/2,0);g.add(bx);}
+ var mast=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,11,6),lam(0xc7ced3));
+ mast.position.set(69,22,0);g.add(mast);
+ hull.userData={type:'mainship'};RAY_OBJS.push(hull);
+ scene.add(g);return g;}
+function buildSmallShip(L,B,c){
+ var g=new THREE.Group();
+ var hull=mkBox(L,10,B,c);hull.position.y=5;g.add(hull);
+ var bow=new THREE.Mesh(new THREE.ConeGeometry(B/2,L*0.16,4),lam(c));
+ bow.rotation.z=-Math.PI/2;bow.rotation.y=Math.PI/4;bow.position.set(L/2+L*0.08,5,0);g.add(bow);
+ var ho=mkBox(L*0.14,9,B*0.7,0xe6ebee);ho.position.set(-L*0.32,14.5,0);g.add(ho);
+ _seed=Math.floor(L*7);
+ for(var i=0;i<4;i++){var bx=mkBox(L*0.1,5,B*0.8,CPAL[Math.floor(rnd()*5)]);
+  bx.position.set(-L*0.1+i*L*0.12,12.5,0);g.add(bx);}
+ scene.add(g);return g;}
+function buildTug(){
+ var g=new THREE.Group();
+ var hull=mkBox(22,5,10,0xb33a35);hull.position.y=4.5;g.add(hull);
+ var fen=mkBox(23,1.5,10.8,0x1d2226);fen.position.y=6.6;g.add(fen);
+ var ho=mkBox(9,6.5,7,0xeef1f3);ho.position.set(-1,10.5,0);g.add(ho);
+ var fu=mkBox(2.4,4,2.4,0xb33a35);fu.position.set(-5,15.5,0);g.add(fu);
+ scene.add(g);return g;}
+function buildPilotBoat(){
+ var g=new THREE.Group();
+ var hull=mkBox(16,4,6,0xf2f4f5);hull.position.y=3.8;g.add(hull);
+ var st=mkBox(16.2,1.2,6.3,0xe07b2e);st.position.y=5;g.add(st);
+ var cab=mkBox(6,4,5,0xe07b2e);cab.position.set(-1,7.8,0);g.add(cab);
+ scene.add(g);return g;}
+
+/* ================= 車輛工廠 ================= */
+function buildTruck(contC,hasCont){
+ var g=new THREE.Group();
+ var ch=mkBox(14,1.2,5,0x2b3138);ch.position.y=2.6;g.add(ch);
+ var cab=mkBox(4.2,4,4.8,0xdde3e7);cab.position.set(5.6,4.8,0);g.add(cab);
+ var co=mkBox(10.5,4.6,4.8,contC);co.position.set(-1.6,5.6,0);co.visible=hasCont;g.add(co);
+ g.userData={cont:co};scene.add(g);return g;}
+function buildCar(c){
+ var g=new THREE.Group();
+ var b=mkBox(5,1.8,2.8,c);b.position.y=2.7;g.add(b);
+ var cb=mkBox(2.6,1.3,2.5,0x222a31);cb.position.set(-0.2,4.1,0);g.add(cb);
+ scene.add(g);return g;}
+function buildTrain(){
+ var g=new THREE.Group();
+ var lo=mkBox(16,7,7,0x29465c);lo.position.set(24,9.5,0);g.add(lo);
+ for(var i=0;i<3;i++){
+  var w=mkBox(14,2.4,6,0x3a424a);w.position.set(2-i*16,7.2,0);g.add(w);
+  var c=mkBox(12.5,4.6,5.4,CPAL[i+1]);c.position.set(2-i*16,10.8,0);g.add(c);}
+ scene.add(g);return g;}
+function buildAGV(withC){
+ var g=new THREE.Group();
+ var s=mkBox(13,2.4,7,0xe07b2e);s.position.y=3.4;g.add(s);
+ var c=mkBox(11.5,4.6,5.6,CPAL[1]);c.position.y=7;c.visible=withC;g.add(c);
+ var l=new THREE.Mesh(new THREE.SphereGeometry(0.7,6,6),new THREE.MeshBasicMaterial({color:0x2fd573}));
+ l.position.set(5.6,5,2.8);g.add(l);
+ scene.add(g);return g;}
+function buildPerson(fac){
+ var g=new THREE.Group();
+ var body=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.7,4.4,8),
+  new THREE.MeshLambertMaterial({color:facInt(fac),emissive:facInt(fac),emissiveIntensity:0.3}));
+ body.position.y=2.4;g.add(body);
+ var head=new THREE.Mesh(new THREE.SphereGeometry(1.5,10,10),lam(0xf0d4b8));
+ head.position.y=5.8;g.add(head);
+ scene.add(g);return g;}
+
+/* ================= 拖船 / 引水艇 參數運動 ================= */
+var TUG_DOCK=[[38,408],[38,424]];
+var TUG_TRANSIT=[{f:95,r:14},{f:-100,r:-12}];
+var TUG_PUSH=[{f:50,r:-40},{f:-50,r:-40}];
+var TUG_PULL=[{f:40,r:-45},{f:-60,r:-45}];
+var TUG_STBY=[[20,-200],[20,-255]];
+function slotPos(slot,t){return frameOff(shipAt(t),slot.f,slot.r,0)}
+function tugAt(i,t){
+ var d=TUG_DOCK[i],s,u,a,b;
+ if(t<7.5)return{x:d[0],z:d[1]};
+ if(t<7.95){s=slotPos(TUG_TRANSIT[i],t);u=smooth((t-7.5)/0.45);return{x:lerp(d[0],s.x,u),z:lerp(d[1],s.z,u)};}
+ if(t<8.4){s=slotPos(TUG_TRANSIT[i],t);return{x:s.x,z:s.z};}
+ if(t<8.7){a=slotPos(TUG_TRANSIT[i],t);b=slotPos(TUG_PUSH[i],t);u=smooth((t-8.4)/0.3);return{x:lerp(a.x,b.x,u),z:lerp(a.z,b.z,u)};}
+ if(t<9.1){s=slotPos(TUG_PUSH[i],t);var st=shipAt(t),h=st.hdg*D2R,p=Math.sin(t*220+i*3)*1.1;
+  return{x:s.x+Math.cos(h)*p,z:s.z+Math.sin(h)*p};}
+ if(t<9.6){a=slotPos(TUG_PUSH[i],9.1);u=smooth((t-9.1)/0.5);return{x:lerp(a.x,TUG_STBY[i][0],u),z:lerp(a.z,TUG_STBY[i][1],u)};}
+ if(t<36.3)return{x:TUG_STBY[i][0],z:TUG_STBY[i][1]};
+ if(t<36.5){b=slotPos(TUG_PULL[i],t);u=smooth((t-36.3)/0.2);return{x:lerp(TUG_STBY[i][0],b.x,u),z:lerp(TUG_STBY[i][1],b.z,u)};}
+ if(t<37.85){s=slotPos(TUG_PULL[i],t);return{x:s.x,z:s.z};}
+ if(t<38.4){a=slotPos(TUG_PULL[i],37.85);u=smooth((t-37.85)/0.55);return{x:lerp(a.x,d[0],u),z:lerp(a.z,d[1],u)};}
+ return{x:d[0],z:d[1]};}
+var PB_DOCK=[-296,498],PB_SLOT={f:8,r:-18};
+function pbAt(t){
+ var d=PB_DOCK,s,u,a;
+ if(t<6.45)return{x:d[0],z:d[1]};
+ if(t<6.95){s=slotPos(PB_SLOT,t);u=smooth((t-6.45)/0.5);return{x:lerp(d[0],s.x,u),z:lerp(d[1],s.z,u)};}
+ if(t<7.18){s=slotPos(PB_SLOT,t);return{x:s.x,z:s.z};}
+ if(t<7.7){a=slotPos(PB_SLOT,7.18);u=smooth((t-7.18)/0.52);return{x:lerp(a.x,d[0],u),z:lerp(a.z,d[1],u)};}
+ if(t<37.95)return{x:d[0],z:d[1]};
+ if(t<38.35){s=slotPos(PB_SLOT,t);u=smooth((t-37.95)/0.4);return{x:lerp(d[0],s.x,u),z:lerp(d[1],s.z,u)};}
+ if(t<38.5){s=slotPos(PB_SLOT,t);return{x:s.x,z:s.z};}
+ if(t<38.95){a=slotPos(PB_SLOT,38.5);u=smooth((t-38.5)/0.45);return{x:lerp(a.x,d[0],u),z:lerp(a.z,d[1],u)};}
+ return{x:d[0],z:d[1]};}
+
+/* ================= 人物位置 ================= */
+function personPos(id,t){
+ var st,u,b,br;
+ if(id==='capt'){st=shipAt(t);return frameOff(st,-45,6,41);}
+ if(id==='pilotP'){
+  if(t<6.55)return new THREE.Vector3(-300,8.5,486);
+  if(t<6.95){b=pbAt(t);return new THREE.Vector3(b.x,7,b.z);}
+  if(t<7.05){b=pbAt(7);st=shipAt(t);br=frameOff(st,-45,-6,41);u=smooth((t-6.95)/0.1);
+   return new THREE.Vector3(lerp(b.x,br.x,u),lerp(7,41,u),lerp(b.z,br.z,u));}
+  if(t<38.4){st=shipAt(t);return frameOff(st,-45,-6,41);}
+  if(t<38.5){st=shipAt(t);br=frameOff(st,-45,-6,41);b=pbAt(t);u=smooth((t-38.4)/0.1);
+   return new THREE.Vector3(lerp(br.x,b.x,u),lerp(41,7,u),lerp(br.z,b.z,u));}
+  if(t<38.95){b=pbAt(t);return new THREE.Vector3(b.x,7,b.z);}
+  return new THREE.Vector3(-300,8.5,486);}
+ if(id==='officer')return isInspActive(t)?new THREE.Vector3(618,8.5,-122):new THREE.Vector3(640,8.5,-220);
+ if(id==='brokerP')return new THREE.Vector3(700,8.5,196);
+ if(id==='foreman')return new THREE.Vector3(190,9.5,-296);
+ return new THREE.Vector3(286,8.5,484);}
+
+/* ================= 錨泊船 / 車流資料 ================= */
+var ANCH=[
+ {x:-1320,z:780,h:320,name:'春曉輪',sub:'SPRING DAWN',L:120,B:20,c:0x4a5d78},
+ {x:-1180,z:860,h:335,name:'BLUE ORCHID',sub:'9,200 DWT',L:100,B:18,c:0x3d6b5e},
+ {x:-1420,z:640,h:350,name:'金鵬輪',sub:'GOLDEN ROC',L:130,B:21,c:0x6b4a4a}];
+var GHOSTS=[
+ {x:-1500,z:820,h:330,name:'OCEAN MIRA',L:110,B:19,c:0x55606e},
+ {x:-1350,z:950,h:345,name:'祥和輪',L:95,B:17,c:0x5e5544},
+ {x:-1560,z:700,h:325,name:'SILVER GATE',L:125,B:20,c:0x4f6678}];
+var TRUCK_PL=[[1620,-300],[1500,-140],[1255,46],[1000,84],[770,52],[640,28],[560,28],[470,28],
+ [420,-40],[420,-200],[380,-340],[330,-340],[330,-120],[420,-60],[470,56],[560,56],[640,56],
+ [780,66],[1010,96],[1260,52],[1510,-150],[1630,-330]];
+var TRUCK_L=plLen(TRUCK_PL);
+var AGV_PL=[[225,-360],[225,-120],[300,-120],[300,-360],[225,-360]];
+var AGV_L=plLen(AGV_PL);
+var RAIL_L=plLen(RAIL_PL);
+var HIWAY_L=plLen(HIWAY_PL);
+
+/* ================= 角色實體化 ================= */
+var mainShip,tugs=[],pboat,anchShips=[],ghostShips=[],trucks=[],cars=[],train,agvs=[],qTrucks=[],persons={},inspTruckG;
+function buildActors(){
+ mainShip=buildMainShip();
+ tugs.push(buildTug());tugs.push(buildTug());
+ pboat=buildPilotBoat();
+ ANCH.forEach(function(a){var s=buildSmallShip(a.L,a.B,a.c);setPose(s,a.x,a.z,a.h);anchShips.push(s);});
+ GHOSTS.forEach(function(a){var s=buildSmallShip(a.L,a.B,a.c);setPose(s,a.x,a.z,a.h);s.visible=false;ghostShips.push(s);});
+ _seed=131;
+ var i;
+ for(i=0;i<10;i++)trucks.push(buildTruck(CPAL[Math.floor(rnd()*5)],rnd()>0.3));
+ var carC=[0xc8ccd2,0x8f3b3b,0x37527a,0x4a4f55];
+ for(i=0;i<8;i++)cars.push(buildCar(carC[Math.floor(rnd()*4)]));
+ train=buildTrain();
+ for(i=0;i<4;i++)agvs.push(buildAGV(i%2===0));
+ for(i=0;i<8;i++){var q=buildTruck(CPAL[i%5],true);q.visible=false;qTrucks.push(q);}
+ inspTruckG=buildTruck(CPAL[2],true);inspTruckG.visible=false;setPose(inspTruckG,640,-128,-90);
+ PERSONS.forEach(function(p){persons[p.id]=buildPerson(p.fac)});
+}
+
+/* ================= 浮動標籤系統 ================= */
+var LBL=[],labWrap,aisMain;
+function addLbl(cls,html,getPos,maxDist,click){
+ var el=document.createElement('div');el.className='lbl '+cls;el.innerHTML=html;
+ labWrap.appendChild(el);
+ var o={el:el,getPos:getPos,maxDist:maxDist||3000};
+ if(click)el.addEventListener('click',click);
+ LBL.push(o);return o;}
+function buildLabels(){
+ labWrap=$('labels');
+ ZONES.forEach(function(z){
+  addLbl('zone',z[3]+'<span class="zs">'+z[4]+'</span>',
+   function(){return new THREE.Vector3(z[0],z[1],z[2])},z[5]);});
+ NODES.forEach(function(n){
+  if(n.dyn)return;
+  addLbl('node f-'+n.fac,'<span class="nf"></span>'+n.name,
+   function(){var a=nodeAnchor[n.id];return new THREE.Vector3(a.x,a.y,a.z)},2800,
+   function(){openNodePopup(n.id)});});
+ PERSONS.forEach(function(p){
+  addLbl('person','<b>'+p.name+'</b><i>'+p.title+'</i>',
+   function(){var v=personPos(p.id,simT);return new THREE.Vector3(v.x,v.y+9.5,v.z)},980,
+   function(){openNodeDescPopup(p.name+'・'+p.title,FACTIONS[p.fac],'本集關鍵角色之一。')});});
+ aisMain=addLbl('ais','',function(){var st=shipAt(simT);return new THREE.Vector3(st.x,56,st.z)},99999,
+  function(){openShipPopup()});
+ addLbl('ais mini','港勤 11・TUG',function(){var p=tugAt(0,simT);return new THREE.Vector3(p.x,26,p.z)},1500);
+ addLbl('ais mini','港勤 12・TUG',function(){var p=tugAt(1,simT);return new THREE.Vector3(p.x,26,p.z)},1500);
+ addLbl('ais mini','引水一號・PILOT',function(){var p=pbAt(simT);return new THREE.Vector3(p.x,22,p.z)},1500);
+ ANCH.forEach(function(a){addLbl('ais mini',a.name,function(){return new THREE.Vector3(a.x,32,a.z)},2800);});
+ GHOSTS.forEach(function(a,i){
+  var l=addLbl('ais mini',a.name,function(){return new THREE.Vector3(a.x,32,a.z)},2800);l.ghost=i;});
+}
+var _pv=new THREE.Vector3();
+function updateLabels(){
+ var w=window.innerWidth,h=window.innerHeight,i,L,p,d;
+ for(i=0;i<LBL.length;i++){L=LBL[i];
+  if(L.ghost!==undefined&&!ghostShips[L.ghost].visible){L.el.classList.add('hide');continue;}
+  p=L.getPos();_pv.copy(p).project(camera);
+  d=camera.position.distanceTo(p);
+  if(_pv.z>1||_pv.z<-1||d>L.maxDist){L.el.classList.add('hide');continue;}
+  L.el.classList.remove('hide');
+  L.el.style.transform='translate3d('+((_pv.x*0.5+0.5)*w).toFixed(1)+'px,'+((-_pv.y*0.5+0.5)*h).toFixed(1)+'px,0) translate(-50%,-110%)';}
+}
+
+/* ================= 攝影機 ================= */
+var cam={mode:'preset',name:'aerialFar',dyn:null,fly:null,
+ pos:new THREE.Vector3(1500,2100,2300),tgt:new THREE.Vector3(150,0,-100)};
+function camFns(name){
+ var c=CAMS[name];
+ if(c.frame)return{
+  pos:function(){var st=shipAt(simT);return frameOff(st,c.frame[0],c.frame[1],c.frame[2])},
+  tgt:function(){var st=shipAt(simT);return new THREE.Vector3(st.x,18,st.z)}};
+ if(c.orbit)return{
+  pos:function(){var a=showTime*0.10;
+   return new THREE.Vector3(c.orbit[0]+Math.cos(a)*c.orbit[2],c.orbit[3],c.orbit[1]+Math.sin(a)*c.orbit[2])},
+  tgt:function(){return new THREE.Vector3(c.orbit[0],26,c.orbit[1])}};
+ if(c.trackShip)return{
+  pos:function(){return new THREE.Vector3(c.pos[0],c.pos[1],c.pos[2])},
+  tgt:function(){var st=shipAt(simT);return new THREE.Vector3(st.x,16,st.z)}};
+ return{pos:function(){return new THREE.Vector3(c.pos[0],c.pos[1],c.pos[2])},
+  tgt:function(){return new THREE.Vector3(c.tgt[0],c.tgt[1],c.tgt[2])}};}
+function applyCam(name,dur){
+ cam.mode='preset';cam.name=name;cam.dyn=camFns(name);
+ cam.fly={p0:cam.pos.clone(),t0:cam.tgt.clone(),start:animT,dur:dur||2.5};
+ $('camSel').value=CAMS[name]?name:'free';}
+function flyToPoint(x,y,z,dist){
+ cam.mode='preset';cam.name='free';$('camSel').value='free';
+ var dd=dist||230;
+ cam.dyn={pos:function(){return new THREE.Vector3(x+dd*0.7,y+dd*0.55,z+dd*0.7)},
+  tgt:function(){return new THREE.Vector3(x,y,z)}};
+ cam.fly={p0:cam.pos.clone(),t0:cam.tgt.clone(),start:animT,dur:1.8};}
+function flyToNode(id){
+ if(id==='ship'){applyCam('followClose',1.8);return;}
+ var a=nodeAnchor[id];flyToPoint(a.x,a.y*0.5,a.z,id==='pcs'?260:200);}
+function updateCamera(dt){
+ if(cam.fly){
+  var u=easeIO((animT-cam.fly.start)/cam.fly.dur);
+  cam.pos.lerpVectors(cam.fly.p0,cam.dyn.pos(),u);
+  cam.tgt.lerpVectors(cam.fly.t0,cam.dyn.tgt(),u);
+  if(u>=1)cam.fly=null;
+ }else if(cam.mode==='preset'&&cam.dyn){
+  var k=Math.min(1,dt*3.2);
+  cam.pos.lerp(cam.dyn.pos(),k);cam.tgt.lerp(cam.dyn.tgt(),k);}
+ camera.position.copy(cam.pos);camera.lookAt(cam.tgt);}
+function exitToFree(){
+ cam.mode='free';cam.fly=null;cam.dyn=null;$('camSel').value='free';
+ if(autoDoc){autoDoc=false;syncAutoBtn();}}
+
+/* ================= 滑鼠 / 觸控 ================= */
+var _sph=new THREE.Spherical(),_off=new THREE.Vector3();
+var ptrs={},drag={on:false,moved:0,x:0,y:0,btn:0},pinchD=0;
+function bindPointer(){
+ var el=renderer.domElement;
+ el.addEventListener('contextmenu',function(e){e.preventDefault()});
+ el.addEventListener('pointerdown',function(e){
+  ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+  var n=Object.keys(ptrs).length;
+  if(n===2){var k=Object.keys(ptrs),a=ptrs[k[0]],b=ptrs[k[1]];pinchD=Math.hypot(a.x-b.x,a.y-b.y);}
+  drag.on=true;drag.moved=0;drag.x=e.clientX;drag.y=e.clientY;drag.btn=e.button;
+  el.setPointerCapture(e.pointerId);});
+ el.addEventListener('pointermove',function(e){
+  if(!ptrs[e.pointerId])return;
+  ptrs[e.pointerId].x=e.clientX;ptrs[e.pointerId].y=e.clientY;
+  var keys=Object.keys(ptrs);
+  if(keys.length===2){
+   var a=ptrs[keys[0]],b=ptrs[keys[1]],nd=Math.hypot(a.x-b.x,a.y-b.y);
+   if(pinchD>0)zoomCam(1+(pinchD-nd)*0.0035);
+   pinchD=nd;drag.moved+=3;exitOnFirstMove();return;}
+  if(!drag.on)return;
+  var dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.abs(dx)+Math.abs(dy);
+  if(drag.moved>4)exitOnFirstMove();
+  if(drag.btn===2||e.shiftKey)panCam(dx,dy);else rotCam(dx,dy);});
+ function up(e){delete ptrs[e.pointerId];
+  if(Object.keys(ptrs).length<2)pinchD=0;
+  if(drag.on&&drag.moved<6)onClickPick(e);
+  if(Object.keys(ptrs).length===0)drag.on=false;}
+ el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+ el.addEventListener('wheel',function(e){e.preventDefault();exitOnFirstMove();zoomCam(1+e.deltaY*0.0011);},{passive:false});}
+function exitOnFirstMove(){if(cam.mode!=='free')exitToFree()}
+function rotCam(dx,dy){
+ _off.subVectors(cam.pos,cam.tgt);_sph.setFromVector3(_off);
+ _sph.theta-=dx*0.0048;_sph.phi=clamp(_sph.phi-dy*0.0048,0.12,1.50);
+ _off.setFromSpherical(_sph);cam.pos.copy(cam.tgt).add(_off);}
+function panCam(dx,dy){
+ var dist=cam.pos.distanceTo(cam.tgt),k=dist*0.0011;
+ var xa=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0);
+ var ya=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);
+ var mv=new THREE.Vector3().addScaledVector(xa,-dx*k).addScaledVector(ya,dy*k);
+ cam.pos.add(mv);cam.tgt.add(mv);}
+function zoomCam(s){
+ _off.subVectors(cam.pos,cam.tgt);
+ var d=clamp(_off.length()*s,60,7000);
+ _off.setLength(d);cam.pos.copy(cam.tgt).add(_off);}
+
+/* ================= 點擊拾取 / 彈窗 ================= */
+var _ray=new THREE.Raycaster(),_m2=new THREE.Vector2();
+function onClickPick(e){
+ _m2.x=(e.clientX/window.innerWidth)*2-1;_m2.y=-(e.clientY/window.innerHeight)*2+1;
+ _ray.setFromCamera(_m2,camera);
+ var targets=RAY_OBJS.concat(PKTS.map(function(p){return p.mesh}));
+ var hits=_ray.intersectObjects(targets,false);
+ if(!hits.length)return;
+ var ud=hits[0].object.userData||{};
+ if(ud.type==='node')openNodePopup(ud.id);
+ else if(ud.type==='mainship')openShipPopup();
+ else if(ud.type==='packet')openMsgPopup(ud.msg,ud.mode);}
+var NODE_DESC={
+ agent:'代表船東處理一切在港事務:申報、訂泊位、安排引水拖船、結關。',
+ carrier:'航商營運中心:追蹤船期與艙位,接收作業進度回報。',
+ vts:'港務公司船舶交通服務中心(VTS):指泊、航道管制、進出港排程。',
+ tos:'碼頭營運商:橋式機派工、櫃場規劃、閘口管理(TOS 系統)。',
+ pilot:'引水站:強制引水區內,由引水人登輪操船進出港。',
+ tugco:'拖船隊:協助大型船舶靠離泊的港勤船隊。',
+ customs:'海關:艙單審核、貨物查驗、放行與結關核銷。',
+ imm:'移民署:船員與旅客證照查驗(FAL 5/6)。',
+ quar:'檢疫站:衛生檢疫與健康申報(MDH)。',
+ mpb:'航港局:進出港許可、港費、航政監理。',
+ broker:'報關行:代理貨主向海關申報、繳稅、取得放行。',
+ fwd:'貨運承攬:安排艙位與內陸運輸的物流整合者。',
+ truckco:'貨櫃車隊:憑電子提櫃單到閘口提領貨櫃。',
+ shipper:'貨主物流園:供應鏈的起點與終點。',
+ pcs:'港口社群系統 PCS:單一窗口資料樞紐——一次申報、多方共享、全程可視。',
+ ship:'8,500 TEU 貨櫃輪「鴻運輪」,本集主角。'};
+function openPopup(){$('popupWrap').style.display='flex'}
+function closePopup(){$('popupWrap').style.display='none'}
+function chipHtml(id){var f=FACTIONS[NODE[id].fac];
+ return '<span class="nchip" style="border-color:'+f.hex+';color:'+f.hex+'">'+NODE[id].name+'</span>'}
+function fmtMin(m){return m>=60?(Math.round(m/6)/10)+' 小時':m+' 分鐘'}
+function openMsgPopup(m,mode){
+ var f=FACTIONS[NODE[m.from].fac];
+ $('pFb').style.background=f.hex;$('pTitle').textContent=m.name;
+ var hot=mode||docMode[m.key]||gMode,h='';
+ h+='<div class="pstd">'+m.std+'・'+fmtT(m.t)+'</div>';
+ h+='<div class="pflow">'+chipHtml(m.from)+'<span class="arr">→</span>';
+ if(hot==='pcs')h+=chipHtml('pcs')+'<span class="arr">⇉</span>';
+ m.to.forEach(function(id){h+=chipHtml(id)});
+ h+='</div><table>';
+ m.sum.forEach(function(r){h+='<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'});
+ h+='</table><div class="pmode">';
+ h+='<div class="pm t'+(hot==='trad'?' hot':'')+'">傳統 電話/傳真/紙本<b>'+fmtMin(m.tm)+'</b></div>';
+ h+='<div class="pm'+(hot==='pcs'?' hot':'')+'">PCS 電子訊息<b>'+fmtMin(m.pm)+'</b></div>';
+ h+='</div>';
+ $('pBodyAll').innerHTML=h;openPopup();}
+function openNodePopup(id){
+ var n=NODE[id],f=FACTIONS[n.fac];
+ $('pFb').style.background=f.hex;$('pTitle').textContent=n.name;
+ $('pBodyAll').innerHTML='<div class="pstd">'+f.name+'・'+f.en+'</div><div class="pbody">'+(NODE_DESC[id]||'')+'</div>';
+ openPopup();flyToNode(id);}
+function openNodeDescPopup(title,f,txt){
+ $('pFb').style.background=f.hex;$('pTitle').textContent=title;
+ $('pBodyAll').innerHTML='<div class="pstd">'+f.name+'</div><div class="pbody">'+txt+'</div>';openPopup();}
+function openShipPopup(){
+ var st=shipAt(simT),sst=shipStatus(simT);
+ $('pFb').style.background=FACTIONS.sea.hex;$('pTitle').textContent=SHIPDATA.name;
+ var h='<div class="pstd">AIS DATA・IMO '+SHIPDATA.imo+'</div><table>';
+ [['IMO','IMO '+SHIPDATA.imo],['呼號',SHIPDATA.call],['艙容',SHIPDATA.teu],
+  ['船速 SOG',st.kn.toFixed(1)+' 節'],['航向 HDG',(((Math.round(st.hdg)%360)+360)%360)+'°'],
+  ['吃水',shipDraft(simT).toFixed(1)+' m'],['狀態',sst[0]],['下一港',SHIPDATA.next]
+ ].forEach(function(r){h+='<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'});
+ h+='</table>';$('pBodyAll').innerHTML=h;openPopup();}
+
+/* ================= 全域狀態 ================= */
+var showTime=0,simT=-78,animT=0,playing=false,speed=1,autoDoc=false,gMode='pcs';
+var docMode={},fired={},narrShown={},ltUntil=-1,curShot='';
+var weather={type:'clear',since:-999},wxMix=0,stormMix=0;
+var incidents=[],linesOn=false,linesFlashUntil=-1;
+var PKTS=[],FX=[];
+function effWeather(t){return (weather.type!=='clear'&&t>=weather.since)?weather.type:'clear'}
+function isInspActive(t){for(var i=0;i<incidents.length;i++){var c=incidents[i];if(c.type==='insp'&&t>=c.t0&&t<c.t0+c.dur)return true}return false}
+function isFaultActive(t){for(var i=0;i<incidents.length;i++){var c=incidents[i];if(c.type==='fault'&&t>=c.t0&&t<c.t0+c.dur)return true}return false}
+function isCongActive(t){for(var i=0;i<incidents.length;i++){var c=incidents[i];if(c.type==='cong'&&t>=c.t0&&t<c.t0+c.dur)return true}return false}
+
+/* ================= 拓撲線 ================= */
+var meshLines,starLines;
+function buildTopology(){
+ var sn=NODES.filter(function(n){return !n.dyn}),mp=[],sp=[],i,j;
+ for(i=0;i<sn.length;i++)for(j=i+1;j<sn.length;j++){
+  mp.push(new THREE.Vector3(sn[i].x,30,sn[i].z));mp.push(new THREE.Vector3(sn[j].x,30,sn[j].z));}
+ meshLines=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(mp),
+  new THREE.LineBasicMaterial({color:0xff9f6a,transparent:true,opacity:0.13}));
+ meshLines.visible=false;scene.add(meshLines);
+ sn.forEach(function(n){if(n.id==='pcs')return;
+  sp.push(new THREE.Vector3(NODE.pcs.x,32,NODE.pcs.z));sp.push(new THREE.Vector3(n.x,30,n.z));});
+ starLines=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(sp),
+  new THREE.LineBasicMaterial({color:0x35d6ff,transparent:true,opacity:0.22}));
+ starLines.visible=false;scene.add(starLines);}
+
+/* ================= 訊息封包 / 特效 ================= */
+var pktGeo,paperGeo,pktMatC,pktMatG,paperMat;
+function buildPktAssets(){
+ pktGeo=new THREE.SphereGeometry(3.2,10,10);
+ paperGeo=new THREE.PlaneGeometry(7.5,5.5);
+ pktMatC=new THREE.MeshBasicMaterial({color:0x7fe8ff});
+ pktMatG=new THREE.MeshBasicMaterial({color:0xffd27a});
+ paperMat=new THREE.MeshBasicMaterial({color:0xf6f1df,side:THREE.DoubleSide});}
+function nodePos3(id){
+ if(id==='ship'){var st=shipAt(simT);return new THREE.Vector3(st.x,34,st.z);}
+ var a=nodeAnchor[id];return new THREE.Vector3(a.x,a.y-4,a.z);}
+function bezCurve(p0,p2){
+ var mid=new THREE.Vector3().addVectors(p0,p2).multiplyScalar(0.5);
+ mid.y+=p0.distanceTo(p2)*0.18+36;
+ return new THREE.QuadraticBezierCurve3(p0,mid,p2);}
+function spawnFly(style,from,to,msg,mode,delay,dur,onArrive){
+ var mesh=new THREE.Mesh(style==='paper'?paperGeo:pktGeo,style==='paper'?paperMat:(mode==='pcs'?pktMatC:pktMatG));
+ mesh.visible=false;mesh.userData={type:'packet',msg:msg,mode:mode};scene.add(mesh);
+ var el=document.createElement('div');
+ el.className='lbl pk'+(style==='paper'?' paper':'');el.textContent=msg.name;
+ el.addEventListener('click',function(){openMsgPopup(msg,mode)});
+ labWrap.appendChild(el);
+ PKTS.push({mesh:mesh,el:el,from:from,to:to,msg:msg,t0:animT+delay,dur:dur,curve:null,onArrive:onArrive,style:style});}
+function ringFx(pos,col,delay){
+ var m=new THREE.Mesh(new THREE.TorusGeometry(4,0.5,6,28),
+  new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+ m.position.copy(pos);m.rotation.x=-Math.PI/2;m.visible=false;scene.add(m);
+ FX.push({m:m,t0:animT+(delay||0),dur:1.1});}
+var hubPulseT=-9;
+function clearPackets(){
+ PKTS.forEach(function(p){scene.remove(p.mesh);if(p.el.parentNode)p.el.parentNode.removeChild(p.el)});
+ FX.forEach(function(f){scene.remove(f.m)});PKTS=[];FX=[];}
+function updatePackets(){
+ var w=window.innerWidth,h=window.innerHeight,keep=[];
+ PKTS.forEach(function(p){
+  var u=(animT-p.t0)/p.dur;
+  if(u<0){keep.push(p);return;}
+  if(u>=1){if(p.onArrive)p.onArrive();scene.remove(p.mesh);
+   if(p.el.parentNode)p.el.parentNode.removeChild(p.el);return;}
+  if(!p.curve){p.curve=bezCurve(nodePos3(p.from),nodePos3(p.to));p.mesh.visible=true;}
+  var pos=p.curve.getPoint(easeIO(u));p.mesh.position.copy(pos);
+  if(p.style==='paper'){p.mesh.rotation.y=animT*4;p.mesh.rotation.z=Math.sin(animT*6)*0.4;}
+  _pv.copy(pos).project(camera);
+  if(_pv.z>1){p.el.classList.add('hide')}else{p.el.classList.remove('hide');
+   p.el.style.transform='translate3d('+((_pv.x*0.5+0.5)*w).toFixed(1)+'px,'+((-_pv.y*0.5+0.5)*h).toFixed(1)+'px,0) translate(-50%,-160%)';}
+  keep.push(p);});
+ PKTS=keep;
+ var fkeep=[];
+ FX.forEach(function(f){
+  var u=(animT-f.t0)/f.dur;
+  if(u<0){fkeep.push(f);return;}
+  if(u>=1){scene.remove(f.m);return;}
+  f.m.visible=true;var s=1+u*7;f.m.scale.set(s,s,s);f.m.material.opacity=0.9*(1-u);fkeep.push(f);});
+ FX=fkeep;}
+function fireMsg(m,animate){
+ var mode=docMode[m.key]||gMode;
+ fired[m.key]=mode;addLogRow(m,mode);
+ if(!animate)return;
+ linesFlashUntil=animT+4;
+ if(mode==='pcs'){
+  spawnFly('pkt',m.from,'pcs',m,mode,0,0.9,function(){
+   hubPulseT=animT;ringFx(nodePos3('pcs'),0x35d6ff,0);
+   m.to.forEach(function(id,i){spawnFly('pkt','pcs',id,m,mode,i*0.09,0.9,null)});});
+ }else{
+  m.to.forEach(function(id,i){
+   spawnFly('paper',m.from,id,m,mode,i*0.14,2.2,null);
+   ringFx(nodePos3(m.from),0xffb35a,i*0.14);
+   ringFx(nodePos3(id),0xffb35a,i*0.14+2.0);});}}
+function addLogRow(m,mode){
+ var el=document.createElement('div');el.className='mrow';
+ el.innerHTML='<span class="mt">'+fmtT(m.t)+'</span><span class="mn">'+m.name+'</span>'
+  +'<span class="mm '+mode+'">'+(mode==='pcs'?'PCS':'傳統')+'</span>';
+ el.addEventListener('click',function(){openMsgPopup(m,mode)});
+ var log=$('msgLog');log.insertBefore(el,log.firstChild);
+ while(log.children.length>16)log.removeChild(log.lastChild);}
+function rebuildLog(){$('msgLog').innerHTML='';
+ MSGS.forEach(function(m){if(fired[m.key])addLogRow(m,fired[m.key])});}
+
+/* ================= 字卡 ================= */
+function showLT(n){
+ var c=$('ltCard');c.className=n.type==='vo'?'vo':'';
+ $('ltK').textContent=n.k;$('ltT').textContent=n.t;$('ltS').textContent=n.sub;
+ c.style.display='block';ltUntil=animT+(n.type==='ev'?6:5.2);}
+function hideLT(){$('ltCard').style.display='none';ltUntil=-1}
+
+/* ================= 時間軸核心 ================= */
+function setShow(s){
+ s=clamp(s,0,SHOW_TOTAL);
+ var ns=simAt(s);
+ if(s<showTime-0.001){
+  var changed=false;
+  MSGS.forEach(function(m){if(fired[m.key]&&m.t>ns){delete fired[m.key];changed=true;}});
+  if(changed)rebuildLog();
+  for(var k in narrShown){if(NARR[k]&&NARR[k].s>s)delete narrShown[k];}
+  clearPackets();hideLT();}
+ showTime=s;simT=ns;}
+function tick(dt){
+ if(playing){
+  var nsh=showTime+dt*speed;
+  if(nsh>=SHOW_TOTAL){nsh=SHOW_TOTAL;playing=false;syncPlayBtn();}
+  showTime=nsh;simT=simAt(showTime);}
+ MSGS.forEach(function(m){
+  if(!fired[m.key]&&simT>=m.t)fireMsg(m,(simT-m.t)<0.6&&playing);});
+ for(var i=0;i<NARR.length;i++){var n=NARR[i];
+  if(!narrShown[i]&&showTime>=n.s){narrShown[i]=1;
+   if((showTime-n.s)<3&&(autoDoc||n.type==='ev')&&playing)showLT(n);}}
+ if(ltUntil>0&&animT>ltUntil)hideLT();
+ if(autoDoc){
+  var shot=DIRECTOR[0][1];
+  for(i=0;i<DIRECTOR.length;i++)if(DIRECTOR[i][0]<=showTime)shot=DIRECTOR[i][1];
+  if(shot!==curShot){curShot=shot;applyCam(shot,2.5);}}}
+
+/* ================= KPI ================= */
+function kpiCalc(t){
+ var wx=effWeather(t);
+ var stop=(wx==='typhoon'||wx==='wind');
+ var act=stop?0:(isFaultActive(t)?3:4);
+ var ops=(t>=10&&t<=34);
+ var dT=0,dP=0,dL=0;
+ MSGS.forEach(function(m){if(fired[m.key]){dT+=m.tm;dP+=m.pm;dL+=(fired[m.key]==='trad'?m.tm:m.pm);}});
+ var gate=-1;
+ if(wx!=='typhoon'){
+  gate=(gMode==='trad'?50:8)+(isInspActive(t)?25:0)+(isCongActive(t)?20:0);
+  if(t<19.5)gate=Math.round(gate*0.4);}
+ return{turn:clamp(t-0.3,0,38.0),wait:clamp(t-0.3,0,5.7),
+  crane:ops?Math.round(118*act/4):0,act:act,ops:ops,stop:stop,
+  dT:dT,dP:dP,dL:dL,gate:gate,wx:wx};}
+var KPI_DEF=[
+ {id:'turn',name:'船舶周轉時間',unit:'h',tv:'58.0',pv:'38.3',tw:100,pw:66,kd:'▼ 34%・省下一個白天'},
+ {id:'wait',name:'錨地等待',unit:'h',tv:'14.0',pv:'5.7',tw:100,pw:41,kd:'▼ 59%'},
+ {id:'crane',name:'橋吊吊次',unit:'移動/hr',tv:'88',pv:'118',tw:75,pw:100,kd:'▲ 34%'},
+ {id:'docs',name:'單證處理累計',unit:'h',tv:'37.5',pv:'2.7',tw:100,pw:8,kd:'▼ 93%'},
+ {id:'gate',name:'閘口等候',unit:'min',tv:'50',pv:'8',tw:100,pw:16,kd:'▼ 84%'}];
+function buildKpiPanel(){
+ var h='';
+ KPI_DEF.forEach(function(k){
+  h+='<div class="krow"><div class="kh"><span class="kn">'+k.name+'</span>'
+   +'<span class="kv" id="kv_'+k.id+'">—<small>'+k.unit+'</small></span></div>'
+   +'<div class="bars">'
+   +'<div class="brow t"><span class="bl">傳統</span><span class="btrack"><span class="bfill" id="bt_'+k.id+'" style="width:'+k.tw+'%"></span></span><span class="bv" id="btv_'+k.id+'">'+k.tv+'</span></div>'
+   +'<div class="brow p"><span class="bl">PCS</span><span class="btrack"><span class="bfill" id="bp_'+k.id+'" style="width:'+k.pw+'%"></span></span><span class="bv" id="bpv_'+k.id+'">'+k.pv+'</span></div>'
+   +'</div><div class="kd" id="kd_'+k.id+'">'+k.kd+'</div></div>';});
+ $('kpi').innerHTML=h;
+ var s='<div class="sgrp">橋吊';
+ for(var i=0;i<4;i++)s+='<span class="cdot" id="cd'+i+'"></span>';
+ s+='</div><div class="sgrp">閘口<span class="cdot" id="cdG"></span></div>'
+  +'<div class="sgrp">港口信號<span class="cdot" id="cdE"></span></div>';
+ $('statusIcons').innerHTML=s;}
+function updateKPI(){
+ var k=kpiCalc(simT);
+ $('kv_turn').innerHTML=k.turn.toFixed(1)+'<small>h</small>';
+ $('kv_wait').innerHTML=k.wait.toFixed(1)+'<small>h</small>';
+ $('kv_crane').innerHTML=k.crane+'<small>移動/hr</small>';
+ $('kv_docs').innerHTML=(k.dL/60).toFixed(1)+'<small>h</small>';
+ $('kv_gate').innerHTML=(k.gate<0?'—':k.gate+'<small>min</small>');
+ $('bt_docs').style.width=clamp(k.dT/2250*100,2,100)+'%';
+ $('bp_docs').style.width=clamp(k.dP/2250*100,1,100)+'%';
+ $('btv_docs').textContent=(k.dT/60).toFixed(1);
+ $('bpv_docs').textContent=(k.dP/60).toFixed(1);
+ var gT=k.gate<0?0:50+(isInspActive(simT)?25:0)+(isCongActive(simT)?20:0);
+ var gP=k.gate<0?0:8+(isInspActive(simT)?25:0)+(isCongActive(simT)?20:0);
+ $('bt_gate').style.width=clamp(gT/95*100,0,100)+'%';
+ $('bp_gate').style.width=clamp(gP/95*100,0,100)+'%';
+ $('btv_gate').textContent=k.gate<0?'封閉':gT;
+ $('bpv_gate').textContent=k.gate<0?'封閉':gP;
+ for(var i=0;i<4;i++){var d=$('cd'+i);
+  d.className='cdot '+(k.ops?((k.stop||(i===1&&isFaultActive(simT)))?'bad':'ok'):'idle');}
+ $('cdG').className='cdot '+(k.gate<0?'bad':(simT>19.5?'ok':'idle'));
+ $('cdE').className='cdot '+((k.wx==='typhoon'||k.wx==='fog')?'bad':'ok');
+ var evds=$('evds').children;
+ for(i=0;i<evds.length;i++){var key=evds[i].getAttribute('data-k');
+  if(fired[key])evds[i].classList.add('done');else evds[i].classList.remove('done');}}
+
+/* ================= 面板 / 時間軸 UI ================= */
+function buildFactionPanel(){
+ var host=$('factions');
+ ['sea','port','gov','land'].forEach(function(fk){
+  var f=FACTIONS[fk];
+  var card=document.createElement('div');card.className='fcard f-'+fk;
+  var fh=document.createElement('div');fh.className='fh';
+  var cv=document.createElement('canvas');cv.width=68;cv.height=44;
+  var cx=cv.getContext('2d');cx.fillStyle=f.hex;cx.fillRect(0,0,68,44);
+  cx.font='22px serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(f.emblem,34,23);
+  fh.appendChild(cv);
+  var fn=document.createElement('span');fn.className='fn';fn.textContent=f.name;fh.appendChild(fn);
+  var fe=document.createElement('span');fe.className='fe';fe.textContent=f.en;fh.appendChild(fe);
+  card.appendChild(fh);
+  var fm=document.createElement('div');fm.className='fm';
+  FACTION_MEMBERS[fk].forEach(function(m){
+   var ch=document.createElement('span');ch.className='chip';ch.textContent=m.l;
+   ch.addEventListener('click',function(){
+    if(m.n){openNodePopup(m.n)}
+    else{var p=personPos(m.p,simT);flyToPoint(p.x,p.y,p.z,150);}});
+   fm.appendChild(ch);});
+  card.appendChild(fm);host.appendChild(card);});}
+function buildTimelineUI(){
+ var ps=$('phaseStrip');
+ PHASES.forEach(function(p){
+  var d=document.createElement('div');d.className='pseg';
+  d.style.width=((p.e-p.s)/SHOW_TOTAL*100)+'%';d.style.background=p.c;
+  d.innerHTML='<span>'+p.name+'</span>';ps.appendChild(d);});
+ var ev=$('evds');
+ MSGS.forEach(function(m){
+  var d=document.createElement('div');d.className='evd';d.setAttribute('data-k',m.key);
+  d.style.left=(showOf(m.t)/SHOW_TOTAL*100)+'%';d.style.pointerEvents='auto';
+  d.title=fmtT(m.t)+' '+m.name;
+  d.addEventListener('click',function(){setShow(showOf(m.t)-0.01);$('scrub').value=showTime;});
+  ev.appendChild(d);});}
+
+/* ================= 雨 / 方向箭頭 ================= */
+var rain,ARROWS=[],CH_L=plLen(CH_PL);
+function buildRain(){
+ var n=2200,arr=new Float32Array(n*3);_seed=777;
+ for(var i=0;i<n;i++){arr[i*3]=(rnd()-0.5)*2400;arr[i*3+1]=rnd()*620;arr[i*3+2]=(rnd()-0.5)*2400;}
+ var g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(arr,3));
+ rain=new THREE.Points(g,new THREE.PointsMaterial({color:0xa9cfdd,size:2.2,transparent:true,opacity:0.5}));
+ rain.visible=false;scene.add(rain);}
+function buildArrows(){
+ for(var i=0;i<3;i++){
+  var c=new THREE.Mesh(new THREE.ConeGeometry(6,15,4),
+   new THREE.MeshBasicMaterial({color:0x7fe8ff,transparent:true,opacity:0.6,depthWrite:false}));
+  c.visible=false;scene.add(c);ARROWS.push(c);}}
+var _dirV=new THREE.Vector3(),_upV=new THREE.Vector3(0,1,0);
+function updateArrows(){
+ var inb=(simT>6.4&&simT<9.05),outb=(simT>36.5&&simT<38.7);
+ ARROWS.forEach(function(c,i){
+  if(!inb&&!outb){c.visible=false;return;}
+  c.visible=true;
+  var d=((animT*55)+i*170)%CH_L;
+  if(outb)d=CH_L-d;
+  var p=plAt(CH_PL,d);
+  c.position.set(p.x,10,p.z);
+  _dirV.set(outb?-p.dx:p.dx,0,outb?-p.dz:p.dz);
+  c.quaternion.setFromUnitVectors(_upV,_dirV);});}
+
+/* ================= 世界更新 ================= */
+function updateCranes(K){
+ CRANES.forEach(function(c){
+  var stopped=K.stop||(c.idx===1&&isFaultActive(simT));
+  var active=K.ops&&!stopped;
+  var tx=192,sy=58,cv=false;
+  if(active){
+   var p=(showTime/8+c.idx*0.31)%1;
+   if(p<0.22){tx=lerp(192,112,p/0.22);}
+   else if(p<0.34){tx=112;sy=lerp(58,40,(p-0.22)/0.12);}
+   else if(p<0.40){tx=112;sy=40;cv=p>0.37;}
+   else if(p<0.66){var q=(p-0.40)/0.26;tx=lerp(112,192,q);sy=q<0.3?lerp(40,58,q/0.3):58;cv=true;}
+   else if(p<0.78){tx=192;sy=lerp(58,14,(p-0.66)/0.12);cv=p<0.74;}
+   else if(p<0.84){tx=192;sy=14;}
+   else{tx=192;sy=lerp(14,58,(p-0.84)/0.16);}}
+  c.trolley.position.x=tx;
+  c.spr.position.x=tx;c.spr.position.y=sy;
+  c.cont.position.x=tx;c.cont.position.y=sy-3.6;c.cont.visible=cv;
+  var top=67.5,gap=Math.max(0.5,top-sy-1);
+  c.cable.position.set(tx,sy+1+gap/2,c.zc);c.cable.scale.y=gap;
+  c.lamp.material.color.setHex(active?0x2fd573:((K.ops&&stopped)?0xff4d4d:0xcaa93a));});}
+function updateVehicles(K){
+ var wx=effWeather(simT),i;
+ trucks.forEach(function(tr,ti){
+  var vis=(simT>19.8)||(ti<2);
+  if(wx==='typhoon')vis=false;
+  tr.visible=vis;if(!vis)return;
+  var d=((simT*5200+ti*TRUCK_L/10)%TRUCK_L+TRUCK_L)%TRUCK_L;
+  var p=plAt(TRUCK_PL,d);
+  setPose(tr,p.x,p.z,hdgFromDir(p.dx,p.dz),0);});
+ gateBooms.forEach(function(b){
+  var open=false;
+  trucks.forEach(function(tr){if(tr.visible&&Math.abs(tr.position.x-560)<28&&Math.abs(tr.position.z-b.laneZ)<8)open=true;});
+  b.open=lerp(b.open,open?1:0,0.12);b.g.rotation.z=b.open*1.15;});
+ var qn=0;
+ if(K.gate>=0&&simT>19.5){qn=Math.min(8,Math.round(K.gate/7));
+  if(gMode==='trad')qn=Math.max(qn,6);}
+ for(i=0;i<8;i++){var q=qTrucks[i],on=i<qn;q.visible=on;
+  if(on)setPose(q,612+i*25.7,29+i*3.85,hdgFromDir(-0.989,-0.148),0);}
+ cars.forEach(function(cc,ci){
+  var fwd=ci<4,off=fwd?6:-6;
+  var d=((simT*9000+ci*HIWAY_L/4)%HIWAY_L+HIWAY_L)%HIWAY_L;
+  if(!fwd)d=HIWAY_L-d;
+  var p=plAt(HIWAY_PL,d);
+  setPose(cc,p.x-p.dz*off,p.z+p.dx*off,hdgFromDir(fwd?p.dx:-p.dx,fwd?p.dz:-p.dz),0);});
+ var per=0.5,ph=((simT%per)+per)%per,u=ph/per*2;if(u>1)u=2-u;
+ var tp=plAt(RAIL_PL,20+u*(RAIL_L-60));
+ setPose(train,tp.x,tp.z,hdgFromDir(tp.dx,tp.dz),0);
+ var tt=clamp(simT,10,34);
+ agvs.forEach(function(a,ai){
+  var d=((tt*1500+ai*AGV_L/4)%AGV_L+AGV_L)%AGV_L;
+  var p=plAt(AGV_PL,d);
+  setPose(a,p.x,p.z,hdgFromDir(p.dx,p.dz),0);});}
+function updateWorld(dt,K){
+ var st=shipAt(simT),i;
+ setPose(mainShip,st.x,st.z,st.hdg,0);
+ for(i=0;i<2;i++){
+  var p=tugAt(i,simT),p2=tugAt(i,simT+0.02);
+  var dx=p2.x-p.x,dz=p2.z-p.z,hd;
+  if(Math.abs(dx)+Math.abs(dz)>0.2)hd=hdgFromDir(dx,dz);
+  else if(simT>7.5&&simT<38.4)hd=hdgFromDir(st.x-p.x,st.z-p.z);
+  else hd=10;
+  setPose(tugs[i],p.x,p.z,hd,0);}
+ var pb=pbAt(simT),pb2=pbAt(simT+0.02);
+ var pdx=pb2.x-pb.x,pdz=pb2.z-pb.z;
+ setPose(pboat,pb.x,pb.z,(Math.abs(pdx)+Math.abs(pdz)>0.2)?hdgFromDir(pdx,pdz):-30,0);
+ PERSONS.forEach(function(pp,idx){
+  var v=personPos(pp.id,simT);
+  persons[pp.id].position.set(v.x,v.y+Math.sin(animT*2+idx)*0.25,v.z);});
+ anchShips.forEach(function(s,ai){s.position.y=Math.sin(animT*0.9+ai*2)*0.7});
+ var cong=isCongActive(simT);
+ ghostShips.forEach(function(s,gi){s.visible=cong;if(cong)s.position.y=Math.sin(animT*0.9+gi)*0.7;});
+ updateCranes(K);updateVehicles(K);updateArrows();
+ var famp=1+stormMix*2.0+(effWeather(simT)==='wind'?1.4:0);
+ FLAGS.forEach(function(f){
+  var pos=f.geo.attributes.position,b=f.base;
+  for(var vi=0;vi<pos.count;vi++){
+   var x=b[vi*3],wgt=(x+13)/26;
+   pos.array[vi*3+2]=Math.sin(x*0.42+animT*(3+stormMix*3)+f.ph)*wgt*2.1*famp;}
+  pos.needsUpdate=true;});
+ waterU.uT.value=animT*0.9;waterU.uStorm.value=stormMix;
+ BUOYS.forEach(function(b){b.m.position.y=5+Math.sin(animT*1.7+b.ph)*(1.2+stormMix*1.6)});
+ HUB.rings[0].rotation.x=animT*0.8;HUB.rings[0].rotation.y=animT*0.33;
+ HUB.rings[1].rotation.y=animT*0.6;HUB.rings[1].rotation.z=animT*0.41;
+ HUB.rings[2].rotation.x=-animT*0.5;HUB.rings[2].rotation.z=animT*0.27;
+ var pulse=Math.max(0,1-(animT-hubPulseT)/0.8);
+ var cs=1+0.1*Math.sin(animT*3)+pulse*0.85;
+ HUB.core.scale.set(cs,cs,cs);
+ HUB.beam.material.opacity=0.09+0.04*Math.sin(animT*2.2)+pulse*0.25;
+ HUB.glow.material.opacity=0.18+0.07*Math.sin(animT*2.2)+pulse*0.4;
+ lighthouseBeam.rotation.y=animT*0.7;
+ towerBeacon.material.color.setHex(Math.sin(animT*5)>0?0xff4444:0x551111);
+ var closed=(effWeather(simT)==='typhoon'||effWeather(simT)==='fog');
+ entranceLamps.forEach(function(L){
+  L.m.material.color.setHex(closed?(Math.sin(animT*6)>0?0xff3333:0x551111):L.base);});
+ gateSignal.material.color.setHex(effWeather(simT)==='typhoon'?0xff3333:0x2fd573);
+ var ia=isInspActive(simT);
+ inspTruckG.visible=ia;scanBeam.visible=ia;
+ if(ia){scanBeam.position.x=640+Math.sin(animT*2.5)*6;
+  scanBeam.material.opacity=0.25+0.15*Math.sin(animT*8);}
+ var showLines=linesOn||animT<linesFlashUntil;
+ meshLines.visible=showLines&&gMode==='trad';
+ starLines.visible=showLines&&gMode==='pcs';
+ RTGS.forEach(function(r){
+  var u=(Math.sin(animT*0.12+r.ph*TAU)+1)/2;
+  r.g.position.z=lerp(r.z0,r.z1,u);});}
+
+/* ================= 天氣視效 ================= */
+var _bgC=new THREE.Color(),_fgC=new THREE.Color(),_dayC=new THREE.Color(SKY_DAY),
+ _stmC=new THREE.Color(SKY_STORM),_fdC=new THREE.Color(FOG_DAY),_fsC=new THREE.Color(0x39454d);
+function updateWeatherFx(dt){
+ var wx=effWeather(simT);
+ var tStorm=wx==='typhoon'?1:(wx==='wind'?0.35:0);
+ stormMix+=(tStorm-stormMix)*Math.min(1,dt*1.2);
+ var tDark=wx==='typhoon'?1:(wx==='fog'?0.45:0);
+ wxMix+=(tDark-wxMix)*Math.min(1,dt*1.2);
+ _bgC.copy(_dayC).lerp(_stmC,wxMix);scene.background=_bgC;
+ _fgC.copy(_fdC).lerp(_fsC,wxMix);scene.fog.color=_fgC;
+ var nearT=wx==='fog'?180:(wx==='typhoon'?700:1600);
+ var farT=wx==='fog'?1300:(wx==='typhoon'?3600:6200);
+ scene.fog.near+=(nearT-scene.fog.near)*Math.min(1,dt*1.2);
+ scene.fog.far+=(farT-scene.fog.far)*Math.min(1,dt*1.2);
+ sun.intensity=1.05-wxMix*0.7;
+ rain.visible=(wx==='typhoon'&&wxMix>0.4);
+ if(rain.visible){
+  var pos=rain.geometry.attributes.position;
+  for(var i=0;i<pos.count;i++){
+   var y=pos.array[i*3+1]-dt*430;
+   if(y<2)y=620;pos.array[i*3+1]=y;}
+  pos.needsUpdate=true;
+  rain.position.x=cam.tgt.x;rain.position.z=cam.tgt.z;}}
+
+/* ================= HUD ================= */
+var scrubbing=false;
+var WX_LBL={clear:['☀','晴・微風'],typhoon:['🌀','颱風警報・封港'],fog:['🌫','濃霧・引航暫停'],wind:['💨','強風・停吊']};
+function updateHudFast(){
+ $('clockT').textContent=fmtT(simT);
+ $('clockAbs').innerHTML=fmtAbs(simT)+'<br>SIM ×'+speed;
+ $('tlProgress').style.width=(showTime/SHOW_TOTAL*100)+'%';
+ if(!scrubbing)$('scrub').value=showTime;
+ var ph=PHASES[0].name;
+ for(var i=0;i<PHASES.length;i++)if(showTime>=PHASES[i].s)ph=PHASES[i].name;
+ $('phaseChip').textContent=ph;}
+function updateHud(){
+ var wx=effWeather(simT),L=WX_LBL[wx];
+ $('wxIco').textContent=L[0];$('wxTxt').textContent=L[1];
+ $('evInsp').classList.toggle('on',isInspActive(simT));
+ $('evFault').classList.toggle('on',isFaultActive(simT));
+ $('evCong').classList.toggle('on',isCongActive(simT));
+ var nx=null;
+ for(var i=0;i<MSGS.length;i++)if(!fired[MSGS[i].key]){nx=MSGS[i];break;}
+ if(nx){$('dnName').textContent=nx.name;
+  $('dnTime').textContent=fmtT(nx.t)+'・'+nx.std;
+  var dm=docMode[nx.key]||gMode;
+  $('dbT').disabled=false;$('dbP').disabled=false;
+  $('dbT').className='btn'+(dm==='trad'?' on':'');
+  $('dbP').className='btn'+(dm==='pcs'?' on':'');
+ }else{$('dnName').textContent='全部單證已完成';$('dnTime').textContent='—';
+  $('dbT').disabled=true;$('dbP').disabled=true;
+  $('dbT').className='btn';$('dbP').className='btn';}}
+function updateAis(){
+ var st=shipAt(simT),s=shipStatus(simT);
+ aisMain.el.innerHTML='<div class="an">'+SHIPDATA.name+'</div>'
+  +'<div class="ar"><span>IMO '+SHIPDATA.imo+'</span><b>'+SHIPDATA.teu+'</b></div>'
+  +'<div class="ar"><span>SOG <b>'+st.kn.toFixed(1)+' kn</b></span><span>吃水 <b>'+shipDraft(simT).toFixed(1)+' m</b></span></div>'
+  +'<div class="st" style="background:'+s[1]+'">'+s[0]+'</div>';}
+
+/* ================= UI 綁定 ================= */
+function syncPlayBtn(){$('btnPlay').textContent=playing?'⏸':'▶'}
+function syncAutoBtn(){$('btnAuto').classList.toggle('on',autoDoc)}
+function syncModeBtns(){
+ $('mPcs').className='btn mbtn'+(gMode==='pcs'?' on':'');
+ $('mTrad').className='btn mbtn trad'+(gMode==='trad'?' on':'');}
+function syncWxBtns(){
+ var map={clear:'wxClear',typhoon:'wxTy',fog:'wxFog',wind:'wxWind'};
+ ['wxClear','wxTy','wxFog','wxWind'].forEach(function(id){$(id).classList.remove('on')});
+ $(map[weather.type]).classList.add('on');}
+function lockNext(m){
+ for(var i=0;i<MSGS.length;i++)if(!fired[MSGS[i].key]){docMode[MSGS[i].key]=m;break;}
+ updateHud();}
+function softReset(){
+ setShow(0);fired={};docMode={};rebuildLog();narrShown={};clearPackets();hideLT();
+ incidents=[];weather={type:'clear',since:-999};playing=false;curShot='';
+ syncPlayBtn();syncWxBtns();updateHud();updateKPI();$('scrub').value=0;}
+function bindUI(){
+ $('btnPlay').addEventListener('click',function(){
+  if(!playing&&showTime>=SHOW_TOTAL)setShow(0);
+  playing=!playing;syncPlayBtn();});
+ $('spdSel').addEventListener('change',function(){speed=parseFloat(this.value)});
+ $('btnAuto').addEventListener('click',function(){
+  autoDoc=!autoDoc;
+  if(autoDoc){if(showTime>=SHOW_TOTAL)setShow(0);playing=true;curShot='';}
+  syncAutoBtn();syncPlayBtn();});
+ $('camSel').addEventListener('change',function(){
+  if(autoDoc){autoDoc=false;syncAutoBtn();}
+  if(this.value==='free')exitToFree();else applyCam(this.value,2);});
+ $('mPcs').addEventListener('click',function(){gMode='pcs';syncModeBtns()});
+ $('mTrad').addEventListener('click',function(){gMode='trad';syncModeBtns()});
+ $('btnLines').addEventListener('click',function(){linesOn=!linesOn;this.classList.toggle('on',linesOn)});
+ $('btnCinema').addEventListener('click',function(){document.body.classList.toggle('cinema');this.classList.toggle('on')});
+ $('wxClear').addEventListener('click',function(){weather={type:'clear',since:-999};syncWxBtns()});
+ $('wxTy').addEventListener('click',function(){weather={type:'typhoon',since:simT};syncWxBtns()});
+ $('wxFog').addEventListener('click',function(){weather={type:'fog',since:simT};syncWxBtns()});
+ $('wxWind').addEventListener('click',function(){weather={type:'wind',since:simT};syncWxBtns()});
+ $('evInsp').addEventListener('click',function(){incidents.push({type:'insp',t0:simT,dur:0.9})});
+ $('evFault').addEventListener('click',function(){incidents.push({type:'fault',t0:simT,dur:0.5})});
+ $('evCong').addEventListener('click',function(){incidents.push({type:'cong',t0:simT,dur:4})});
+ $('btnReset').addEventListener('click',softReset);
+ var sc=$('scrub');
+ sc.addEventListener('input',function(){scrubbing=true;setShow(parseFloat(this.value))});
+ sc.addEventListener('change',function(){scrubbing=false});
+ sc.addEventListener('pointerup',function(){scrubbing=false});
+ $('dbT').addEventListener('click',function(){lockNext('trad')});
+ $('dbP').addEventListener('click',function(){lockNext('pcs')});
+ $('pX').addEventListener('click',closePopup);
+ $('popupWrap').addEventListener('click',function(e){if(e.target===this)closePopup()});
+ window.addEventListener('keydown',function(e){if(e.key==='Escape')closePopup()});}
+
+/* ================= 主迴圈 / 啟動 ================= */
+var lastTs=0,kpiAcc=1;
+function loop(ts){
+ requestAnimationFrame(loop);
+ var t=ts*0.001,dt=lastTs?Math.min(0.05,t-lastTs):0.016;lastTs=t;
+ animT+=dt;
+ tick(dt);
+ var K=kpiCalc(simT);
+ updateWorld(dt,K);
+ updateWeatherFx(dt);
+ updatePackets();
+ updateCamera(dt);
+ updateHudFast();
+ kpiAcc+=dt;
+ if(kpiAcc>0.25){kpiAcc=0;updateKPI();updateHud();updateAis();}
+ renderer.render(scene,camera);
+ updateLabels();}
+function init(){
+ try{
+  initThree();buildWater();buildTerrain();buildPiers();
+  NODES.forEach(function(n){if(!n.dyn&&!n.tower&&!n.hub)buildBuilding(n)});
+  buildVTS();buildHub();
+  [-235,-280,-325,-370].forEach(function(z,i){buildCrane(z,i)});
+  buildYard();buildGate();buildTopology();buildPktAssets();buildRain();buildArrows();
+  buildActors();buildLabels();buildFactionPanel();buildKpiPanel();buildTimelineUI();
+  bindUI();bindPointer();
+  syncModeBtns();syncWxBtns();
+  setShow(0);applyCam('aerialFar',0.1);
+  updateHud();updateKPI();updateAis();
+  requestAnimationFrame(loop);
+  setTimeout(function(){var l=$('loading');l.style.opacity='0';
+   setTimeout(function(){l.style.display='none'},800);},700);
+  setTimeout(function(){$('hint').style.opacity='0'},10000);
+ }catch(err){
+  $('lerr').style.display='block';
+  $('lerr').textContent='初始化失敗:'+err.message+'\n'+(err.stack||'');}}
+if(typeof THREE==='undefined'){
+ $('lerr').style.display='block';
+ $('lerr').textContent='Three.js 載入失敗,請檢查網路後重新整理。';
+}else{init();}
+</script>
+</body>
+</html>
